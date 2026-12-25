@@ -10,7 +10,6 @@
     "BurstGunItemMixin"
   ],
   "client": [
-    "SniperZoomMixin",
     "FOVModifierMixin"
   ],
   "server": [],

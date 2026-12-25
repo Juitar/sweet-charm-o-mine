@@ -16,7 +16,7 @@ public class FOVModifierMixin {
     
     @Inject(method = "getFov(Lnet/minecraft/client/Camera;FZ)D", at = @At("RETURN"), cancellable = true)
     private void modifyFOV(Camera camera, float partialTicks, boolean useFOVSetting, CallbackInfoReturnable<Double> cir) {
-        if (ClientData.isCurrentlyZooming()) {
+        if (useFOVSetting && ClientData.isCurrentlyZooming()) {
             // 根据当前缩放模式应用不同的FOV倍数
             double originalFov = cir.getReturnValue();
             float fovMultiplier = ClientData.getCurrentFovMultiplier();

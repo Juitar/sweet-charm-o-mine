@@ -60,6 +60,7 @@ public class ClientData {
      */
     public static ZoomMode toggleZoomMode() {
         currentZoomMode = currentZoomMode.next();
+        if (currentZoomMode == ZoomMode.OFF) currentlyZooming = false;
         // 保存配置
         ClientConfig.save();
         return currentZoomMode;
@@ -79,6 +80,7 @@ public class ClientData {
      */
     public static void setZoomMode(ZoomMode mode) {
         currentZoomMode = mode;
+        if (mode == ZoomMode.OFF) currentlyZooming = false;
     }
     
     /**
