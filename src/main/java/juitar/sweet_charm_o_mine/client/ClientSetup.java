@@ -34,6 +34,7 @@ public class ClientSetup {
         registerConfigScreen();
 
         event.enqueueWork(() -> {
+            WatchEffects.registerModelProperty();
             // 注册通用容器的屏幕
             MenuScreens.register(SweetCharmContainers.POCKET_CONTAINER.get(), PocketScreen::new);
             MenuScreens.register(SweetCharmContainers.AMMO_BELT_CONTAINER.get(), AmmoChainScreen::new);

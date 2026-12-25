@@ -62,6 +62,10 @@ public class ClientConfig {
         public int zoomMode = DEFAULT_ZOOM_MODE.getId(); // OFF = 0, ZOOM_4X = 1, ZOOM_8X = 2
         public String ammoOverlayPosition = "right_lower";
         public float ammoOverlayScale = 1.0f;
+        public boolean watchHud = true;
+        public boolean reserveHud = true;
+        public boolean watchBell = true;
+        public boolean watchTicking = true;
         
         public ConfigData() {}
         

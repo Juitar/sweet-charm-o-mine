@@ -1,8 +1,11 @@
 package juitar.sweet_charm_o_mine.client;
 
+import juitar.sweet_charm_o_mine.config.CombatConfig;
+import juitar.sweet_charm_o_mine.network.CombatSettingsPacket;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
+import me.shedaniel.clothconfig2.impl.builders.SubCategoryBuilder;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -47,7 +50,57 @@ public class ClothConfigScreen {
                 .setDefaultValue(1.0f)
                 .build());
 
-        builder.setSavingRunnable(ClientConfig::save);
+        var client = ClientConfig.getConfigData();
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("reserveHud"), client.reserveHud)
+                .setDefaultValue(true).setSaveConsumer(v -> client.reserveHud = v).build());
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("watchHud"), client.watchHud)
+                .setDefaultValue(true).setSaveConsumer(v -> client.watchHud = v).build());
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("watchBell"), client.watchBell)
+                .setDefaultValue(true).setSaveConsumer(v -> client.watchBell = v).build());
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("watchTicking"), client.watchTicking)
+                .setDefaultValue(true).setSaveConsumer(v -> client.watchTicking = v).build());
+
+        ConfigCategory combat = builder.getOrCreateCategory(label("combat"));
+        boolean remote = CombatConfig.isRemote();
+        combat.addEntry(entryBuilder.startTextDescription(label(remote ? "remote" : "local")).build());
+        String group = "";
+        SubCategoryBuilder section = null;
+        for (CombatConfig.Setting field : CombatConfig.ALL) {
+            if (!group.equals(field.group)) {
+                if (section != null) combat.addEntry(section.build());
+                group = field.group;
+                section = entryBuilder.startSubCategory(Component.translatable(group.equals("gear")
+                                ? "curios.identifier.gear" : "item.sweet_charm_o_mine." + group))
+                        .setExpanded(false);
+            }
+            if (field.integer) {
+                var entry = entryBuilder.startIntField(label(field.key), field.count())
+                        .setMin((int) field.min).setMax((int) field.max)
+                        .setDefaultValue((int) field.initial).setSaveConsumer(field::set)
+                        .setTooltip(label(field.key + ".tooltip")).build();
+                entry.setEditable(!remote);
+                section.add(entry);
+            } else {
+                var entry = entryBuilder.startDoubleField(label(field.key), field.get())
+                        .setMin(field.min).setMax(field.max)
+                        .setDefaultValue(field.initial).setSaveConsumer(field::set)
+                        .setTooltip(label(field.key + ".tooltip")).build();
+                entry.setEditable(!remote);
+                section.add(entry);
+            }
+        }
+        if (section != null) combat.addEntry(section.build());
+        builder.setSavingRunnable(() -> {
+            ClientConfig.save();
+            if (!remote && !CombatConfig.isRemote()) {
+                CombatConfig.SPEC.save();
+                CombatSettingsPacket.broadcast();
+            }
+        });
         return builder.build();
+    }
+
+    private static Component label(String key) {
+        return Component.translatable("options.sweet_charm_o_mine." + key);
     }
 }

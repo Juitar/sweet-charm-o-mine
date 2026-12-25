@@ -1,6 +1,8 @@
 package juitar.sweet_charm_o_mine;
 
 import juitar.sweet_charm_o_mine.registry.SweetCharmAttributes;
+import juitar.sweet_charm_o_mine.config.CombatConfig;
+import juitar.sweet_charm_o_mine.network.CombatSettingsPacket;
 import juitar.sweet_charm_o_mine.registry.SweetCharmItems;
 import juitar.sweet_charm_o_mine.registry.SweetCharmContainers;
 import juitar.sweet_charm_o_mine.network.SweetCharmNetwork;
@@ -25,7 +27,9 @@ public class SweetCharm {
         SweetCharmItems.REG.register(EVENT_BUS);
         SweetCharmContainers.register(EVENT_BUS);
         SweetCharmAttributes.REG.register(EVENT_BUS);
+        CombatConfig.register();
         SweetCharmNetwork.register();
+        EVENT_BUS.addListener(CombatSettingsPacket::reload);
         EVENT_BUS.addListener(SweetCharmItems::makeCreativeTab);
         EVENT_BUS.addListener(SweetCharmAttributes::playerAttributes);
         

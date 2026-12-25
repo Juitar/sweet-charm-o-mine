@@ -1,7 +1,7 @@
 package juitar.sweet_charm_o_mine.client;
 
 import juitar.sweet_charm_o_mine.SweetCharm;
-import net.minecraft.client.Minecraft;
+import juitar.sweet_charm_o_mine.config.CombatConfig;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -19,8 +19,9 @@ public class ClientEvents {
      */
     @SubscribeEvent
     public static void onPlayerLoggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        CombatConfig.setRemote(null);
+        ClientData.setCurrentlyZooming(false);
         ClientConfig.save();
-        SweetCharm.LOG.debug("玩家退出，保存客户端配置");
     }
     
     /**

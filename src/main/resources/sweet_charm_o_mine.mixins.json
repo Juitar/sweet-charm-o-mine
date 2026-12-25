@@ -6,8 +6,13 @@
   "refmap": "sweet_charm_o_mine.mixins.refmap.json",
   "mixins": [
     "GunItemMixin",
+    "SoloThreatMixin",
     "GatlingItemMixin",
-    "BurstGunItemMixin"
+    "BurstGunItemMixin",
+    "ChargeGunItemMixin",
+    "BulletEntityMixin",
+    "BulletMotionMixin",
+    "PiercingBulletMixin"
   ],
   "client": [
     "FOVModifierMixin"
