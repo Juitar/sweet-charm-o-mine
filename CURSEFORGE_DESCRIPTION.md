@@ -2,7 +2,18 @@
 
 Transform your firearms experience with **Sweet Charm O' Mine**, a tactical accessories mod built for **Guns Without Roses**.
 
-## What's New in 1.1.0
+## What's New in 1.2.0
+
+- Reworked seven combat accessories, with no stand-still bonuses.
+- Gear now defaults to four configurable slots. Slime Gummy makes rounds bounce off floors, walls and ceilings, triggering block effects on every impact. Ender Halo collects distant shots in a ring that damages hostile mobs on contact. Equip both to refresh each round’s bounces once as it enters orbit.
+- Ghost Pocket Watch charges for 20 seconds, then waits for a shot. That shot leaves a stationary ghost that mirrors your fire for 8 seconds.
+- Lead Sinker increases projectile damage by 30%, slows rounds to a quarter of their launch speed and caps their travel at 14 blocks. Pair it with Ender Halo to collect surviving rounds at the end of that path.
+- Cowboy Hat banks up to five firing cooldowns while you hold a gun. Fire six shots in quick succession before the usual cooldown kicks in. Each shot pauses charging for eight ticks and uses ammo as usual.
+- Pair a Tobacco Pipe with a Gunpowder Bag for delayed chain explosions, or combine Shotgun Shells and a Bullet Shell Charm for piercing volleys.
+- The Sniper Scope uses the vanilla spyglass overlay. Headshots work on ordinary GWR guns even when firing from the hip.
+- Tune combat settings by accessory in Cloth Config. Servers sync their values to joining clients.
+
+## Ammo management
 
 - **Ammo Belt**: Configure per-gun ammo firing belts and control which ammo type each firearm pulls next.
 - **Pocket Ammo Cycling**: Switch bullet pocket ammo with keybinds and see the selected ammo in a clean HUD overlay.
