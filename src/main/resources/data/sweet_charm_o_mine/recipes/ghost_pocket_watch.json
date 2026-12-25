@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" CB", " W ", " S "],
+  "key": {
+    "C": { "item": "minecraft:chain" },
+    "B": { "item": "gunswithoutroses:iron_bullet" },
+    "W": { "item": "minecraft:clock" },
+    "S": { "item": "minecraft:soul_lantern" }
+  },
+  "result": { "item": "sweet_charm_o_mine:ghost_pocket_watch" }
+}

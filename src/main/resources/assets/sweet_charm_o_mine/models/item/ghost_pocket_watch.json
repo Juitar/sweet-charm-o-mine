@@ -1,0 +1,20 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "sweet_charm_o_mine:item/ghost_pocket_watch"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "sweet_charm_o_mine:watch_phase": 1
+      },
+      "model": "sweet_charm_o_mine:item/watch_ready"
+    },
+    {
+      "predicate": {
+        "sweet_charm_o_mine:watch_phase": 2
+      },
+      "model": "sweet_charm_o_mine:item/watch_active"
+    }
+  ]
+}

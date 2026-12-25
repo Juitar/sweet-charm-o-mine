@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " S ",
+    "SBS",
+    " S "
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:slime_ball"
+    },
+    "B": {
+      "item": "gunswithoutroses:iron_bullet"
+    }
+  },
+  "result": {
+    "item": "sweet_charm_o_mine:slime_charm"
+  }
+}

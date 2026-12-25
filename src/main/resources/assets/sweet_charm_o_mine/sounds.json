@@ -1,0 +1,10 @@
+{
+  "watch_bell": {
+    "subtitle": "subtitles.sweet_charm_o_mine.watch_bell",
+    "sounds": ["sweet_charm_o_mine:watch_bell"]
+  },
+  "watch_tick": {
+    "subtitle": "subtitles.sweet_charm_o_mine.watch_tick",
+    "sounds": ["sweet_charm_o_mine:watch_tick"]
+  }
+}
