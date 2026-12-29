@@ -7,6 +7,7 @@ Transform your firearms experience with **Sweet Charm O' Mine**, a tactical acce
 - Reworked seven combat accessories, with no stand-still bonuses.
 - Gear now defaults to four configurable slots. Slime Gummy makes rounds bounce off floors, walls and ceilings, triggering block effects on every impact. Ender Halo collects distant shots in a ring that damages hostile mobs on contact. Equip both to refresh each round’s bounces once as it enters orbit.
 - Ghost Pocket Watch charges for 20 seconds, then waits for a shot. That shot leaves a stationary ghost that mirrors your fire for 8 seconds.
+- Hell's Bell gathers two seconds of your damage against each target and delivers it in one hit. Bullets, melee attacks and accessory effects can all contribute to the same toll.
 - Lead Sinker increases projectile damage by 30%, slows rounds to a quarter of their launch speed and caps their travel at 14 blocks. Pair it with Ender Halo to collect surviving rounds at the end of that path.
 - Cowboy Hat banks up to five firing cooldowns while you hold a gun. Fire six shots in quick succession before the usual cooldown kicks in. Each shot pauses charging for eight ticks and uses ammo as usual.
 - Pair a Tobacco Pipe with a Gunpowder Bag for delayed chain explosions, or combine Shotgun Shells and a Bullet Shell Charm for piercing volleys.
@@ -47,16 +48,27 @@ The **Ammo Belt** adds per-gun ammo sequencing:
 
 ## Tactical Accessories
 
-Includes **8 combat accessories** that change how you approach firefights:
+Combat accessories include
 
 - Sniper Scope
 - Ammo Belt
 - Dunlop Pick
+- Groove Metronome
+- Looper Pedal
+- Resonance Tuning Fork
 - Bullet Shell Charm
 - Gunpowder Bag
 - Magazine
 - Shotgun Shells
 - Tobacco Pipe
+
+The pick gives heavy shots, automatic fire, scatter guns and special Gatlings their own guitar techniques. Fire, land melee hits or raise your shield on cue to build Groove's hard-rock backing track. Timed attacks gain damage, and blocking within a beat of raising your shield keeps the streak going. Looper turns shots into homing echoes and repeats special effects in time. Equip any one of the three or combine them.
+
+Watch the arrows above your health bar. A single gun's cue waits for the actual cooldown after each shot. With two different instant guns, press Use for the gold main beat from the right and Tap Beat for the blue offhand reply from the left. While the main gun is cooling, Use can also fire a ready offhand on the blue cue. Listen for the low main click and high offhand hat. A timed shot recovers for its next cue without moving the 100 BPM backing. Each gun keeps its own technique. With Gatlings or pairs containing charge or burst guns, hold Use and press Tap Beat every two beats. Looper and Pick feedback stays in the bottom-left corner.
+
+Flow and Ebb keep their built-in alternating fire. Hold Use and press Tap Beat every two beats (1.2 seconds) to play a gold downstroke or blue upstroke. Each successful tap strengthens both guns until the next cue. Tap Beat defaults to the left mouse button and can be rebound in Controls.
+
+Notes and waves can hit passive mobs and training dummies. You can disable this in the Dunlop Pick settings. The Resonance Tuning Fork widens the timing window and improves effects such as healing, charge speed and cooldowns on other accessories. One fork gives the full bonus.
 
 ## Requirements
 
