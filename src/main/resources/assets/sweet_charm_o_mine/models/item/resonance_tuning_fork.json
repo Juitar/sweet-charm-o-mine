@@ -1,0 +1,4 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": { "layer0": "sweet_charm_o_mine:item/resonance_tuning_fork" }
+}

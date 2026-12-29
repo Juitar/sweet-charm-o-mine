@@ -1,0 +1,20 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "sweet_charm_o_mine:item/looper_pedal"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "sweet_charm_o_mine:looper_phase": 1
+      },
+      "model": "sweet_charm_o_mine:item/looper_pedal_recording"
+    },
+    {
+      "predicate": {
+        "sweet_charm_o_mine:looper_phase": 2
+      },
+      "model": "sweet_charm_o_mine:item/looper_pedal_replaying"
+    }
+  ]
+}
