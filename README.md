@@ -179,6 +179,17 @@ Different materials provide varying storage capacities:
 3. Place this mod in your mods folder
 4. Launch the game and enjoy enhanced firearms experience!
 
+## Editing sounds and textures
+
+The two ZIP files in `src/main/archives/` contain the original OGG and PNG files.
+Gradle expands them during `processResources`. Run `./gradlew processResources`
+to inspect the results in `build/resources/main/assets/sweet_charm_o_mine/`.
+
+To replace a file, update its entry in the ZIP at the same relative path, such as
+`backline/kick.ogg` in `sounds.zip` or `item/groove.png` in `textures.zip`.
+Keep `sounds.json`, animation metadata (`.png.mcmeta`) and models in
+`src/main/resources`. Avoid duplicating an archived file there.
+
 ---
 
 *Professional weapon accessories mod for firearm enthusiasts - Sweet Charm O' Mine*
