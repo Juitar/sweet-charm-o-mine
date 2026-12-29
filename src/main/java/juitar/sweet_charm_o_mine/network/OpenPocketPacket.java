@@ -4,8 +4,9 @@ import juitar.sweet_charm_o_mine.items.BulletManager;
 import juitar.sweet_charm_o_mine.items.PocketContainer;
 import juitar.sweet_charm_o_mine.items.PocketItem;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.network.NetworkEvent;
@@ -41,5 +42,8 @@ public class OpenPocketPacket {
             buf.writeItem(PocketItem.createMenuDataStack(pocketStack));
             buf.writeBoolean(hasSwitcher);
         });
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS,
+                0.85F, 1.0F + player.getRandom().nextFloat() * 0.12F);
     }
 }

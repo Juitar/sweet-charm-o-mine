@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IRI",
+    "ANA",
+    "IPI"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "R": { "item": "minecraft:repeater" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "N": { "item": "minecraft:note_block" },
+    "P": { "item": "minecraft:stone_pressure_plate" }
+  },
+  "result": { "item": "sweet_charm_o_mine:looper_pedal" }
+}

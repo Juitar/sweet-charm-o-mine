@@ -1,8 +1,8 @@
 package juitar.sweet_charm_o_mine.items.wearable;
 
 import juitar.sweet_charm_o_mine.items.AmmoChainContainer;
+import juitar.sweet_charm_o_mine.combat.Resonance;
 import juitar.sweet_charm_o_mine.items.BulletManager;
-import juitar.sweet_charm_o_mine.items.CurioItem;
 import juitar.sweet_charm_o_mine.items.PocketItem;
 import lykrast.gunswithoutroses.item.GunItem;
 import net.minecraft.nbt.CompoundTag;
@@ -29,13 +29,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-public class AmmoChainItem extends CurioItem {
+public class AmmoChainItem extends CombatItem {
     private static final String TAG_CHAINS = "Chains";
     private static final String TAG_STATE = "State";
     private static final String TAG_AMMO = "Ammo";
     private static final String TAG_SHOTS = "Shots";
     private static final String TAG_INDEX = "Index";
     private static final String TAG_PROGRESS = "Progress";
+    private static final String TAG_LAST_USED = "LastUsed";
 
     public AmmoChainItem(Properties properties) {
         super(properties);
@@ -103,7 +104,11 @@ public class AmmoChainItem extends CurioItem {
             ItemStack resolved = findAvailableAmmo(entry.ammo, player, advance);
             if (!resolved.isEmpty()) {
                 if (advance) {
-                    advanceState(chainStack, gunKey, index, state.progress, entry.shots, entries.size());
+                    int previous = advanceState(chainStack, gunKey, index, state.progress, entry.shots, entries.size());
+                    if (previous >= 0 && previous < entries.size()
+                            && !entries.get(previous).ammo.is(entry.ammo.getItem())) {
+                        Resonance.changedAmmo(player);
+                    }
                 }
                 return resolved;
             }
@@ -261,7 +266,7 @@ public class AmmoChainItem extends CurioItem {
         return new ChainState(index, progress);
     }
 
-    private static void advanceState(ItemStack chainStack, String gunKey, int usedIndex, int currentProgress, int shots, int entryCount) {
+    private static int advanceState(ItemStack chainStack, String gunKey, int usedIndex, int currentProgress, int shots, int entryCount) {
         int nextProgress = currentProgress + 1;
         int nextIndex = usedIndex;
         if (nextProgress >= shots) {
@@ -271,11 +276,15 @@ public class AmmoChainItem extends CurioItem {
 
         CompoundTag tag = chainStack.getOrCreateTag();
         CompoundTag stateRoot = tag.getCompound(TAG_STATE);
+        CompoundTag old = stateRoot.getCompound(gunKey);
+        int previous = old.contains(TAG_LAST_USED) ? old.getInt(TAG_LAST_USED) : -1;
         CompoundTag state = new CompoundTag();
+        state.putInt(TAG_LAST_USED, usedIndex);
         state.putInt(TAG_INDEX, nextIndex);
         state.putInt(TAG_PROGRESS, nextProgress);
         stateRoot.put(gunKey, state);
         tag.put(TAG_STATE, stateRoot);
+        return previous;
     }
 
     private static void resetState(ItemStack chainStack, String gunKey) {

@@ -1,6 +1,8 @@
 package juitar.sweet_charm_o_mine.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import juitar.sweet_charm_o_mine.items.BulletManager;
+import juitar.sweet_charm_o_mine.items.wearable.CombatItem;
 import juitar.sweet_charm_o_mine.network.CyclePocketAmmoPacket;
 import juitar.sweet_charm_o_mine.network.OpenPocketPacket;
 import juitar.sweet_charm_o_mine.network.SweetCharmNetwork;
@@ -9,13 +11,22 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
 @Mod.EventBusSubscriber(modid = "sweet_charm_o_mine", value = Dist.CLIENT)
 public class KeyBindings {
+    public static final KeyMapping BEAT = new KeyMapping(
+            CombatItem.BEAT_KEY, KeyConflictContext.IN_GAME, InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_LEFT, "key.categories.sweet_charm_o_mine");
     
+    public static final KeyMapping CHORD = new KeyMapping(
+            "key.sweet_charm_o_mine.chord", GLFW.GLFW_KEY_UNKNOWN, "key.categories.sweet_charm_o_mine");
+    public static final KeyMapping SONG = new KeyMapping(
+            "key.sweet_charm_o_mine.song", GLFW.GLFW_KEY_UNKNOWN, "key.categories.sweet_charm_o_mine");
+
     public static final KeyMapping TOGGLE_SNIPER_ZOOM = new KeyMapping(
         "key.sweet_charm_o_mine.toggle_sniper_zoom",
         GLFW.GLFW_KEY_Z,

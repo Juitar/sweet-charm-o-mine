@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "L L",
+    "CRC",
+    "IGI"
+  ],
+  "key": {
+    "L": { "item": "minecraft:lightning_rod" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "R": { "item": "minecraft:redstone_block" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "G": { "item": "minecraft:gold_ingot" }
+  },
+  "result": { "item": "sweet_charm_o_mine:portable_high_voltage" }
+}

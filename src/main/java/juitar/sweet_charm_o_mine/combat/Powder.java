@@ -26,7 +26,7 @@ import static juitar.sweet_charm_o_mine.config.CombatConfig.*;
 @Mod.EventBusSubscriber(modid = SweetCharm.MODID)
 public final class Powder {
     private record Key(UUID owner, UUID target) {}
-    private record Blast(UUID owner, Vec3 center, int level, int repeats, long due, double scale) {}
+    private record Blast(UUID owner, Vec3 center, int level, int repeats, long due, double scale, boolean primary) {}
     private static final Map<ServerLevel, Powder> WORLDS = new IdentityHashMap<>();
     private final Map<Key, Charge> charges = new HashMap<>();
     private final Queue<Blast> pending = new PriorityQueue<>(Comparator.comparingLong(Blast::due));
@@ -65,13 +65,37 @@ public final class Powder {
         }
     }
 
+    public static int detonateInRadius(ServerLevel level, ServerPlayer owner, Vec3 center, double radius) {
+        Powder powder = WORLDS.get(level);
+        if (powder == null) return 0;
+        double r2 = radius * radius;
+        long now = level.getGameTime();
+        int count = 0;
+        for (Key key : List.copyOf(powder.charges.keySet())) {
+            if (!key.owner().equals(owner.getUUID())) continue;
+            if (level.getEntity(key.target()) instanceof LivingEntity target
+                    && target.getBoundingBox().getCenter().distanceToSqr(center) <= r2) {
+                powder.detonate(key, target, now);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public static void triggerLooperBlast(ServerLevel level, ServerPlayer owner, Vec3 center, int blastLevel, double scale) {
+        Powder powder = WORLDS.computeIfAbsent(level, unused -> new Powder());
+        int clampedLevel = Math.max(1, blastLevel);
+        Blast blast = new Blast(owner.getUUID(), center, clampedLevel, 0, level.getGameTime(), scale, false);
+        Looper.runReplaying(() -> powder.explode(level, owner, blast, level.getGameTime()));
+    }
+
     // Remove first, then queue: two mutually triggering targets can never re-arm each other.
     private void detonate(Key key, LivingEntity target, long now) {
         Charge charge = charges.remove(key);
         if (charge == null) return;
-        boolean hot = target.isOnFire();
+        boolean hot = TobaccoPipe.isBurningOrScorched(target);
         pending.add(new Blast(key.owner(), target.getBoundingBox().getCenter(),
-                charge.level() + (hot ? fireLevels.count() : 0), hot ? fireRepeats.count() : 0, now, charge.scale));
+                charge.level() + (hot ? fireLevels.count() : 0), hot ? fireRepeats.count() : 0, now, charge.scale, true));
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -120,9 +144,18 @@ public final class Powder {
 
     private void explode(ServerLevel level, ServerPlayer owner, Blast blast, long now) {
         Vec3 center = blast.center();
-        double radius = baseRadius.get() + (blast.level() - 1) * radiusStep.get();
+        double normalRadius = baseRadius.get() + (blast.level() - 1) * radiusStep.get();
+        // Radius already amplifies both the area and the damage falloff.
+        double radius = normalRadius * (1 + Resonance.bonus(owner) * .5);
         double damage = (baseDamage.get() + (blast.level() - 1) * damageStep.get()) * blast.scale();
+        if (blast.primary() && !Looper.isReplaying()) {
+            Looper.recordPowderBlast(owner, blast.level());
+        }
         level.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y, center.z, blast.level(), 0.35, 0.35, 0.35, 0);
+        if (blast.primary() && radius > normalRadius) {
+            Resonance.ring(level, center, new Vec3(1, 0, 0), new Vec3(0, 0, 1),
+                    Math.min(1, radius * .4), Math.min(.36, radius * .08));
+        }
         level.playSound(null, center.x, center.y, center.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1, 1);
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(radius))) {
             if (victim == owner || !victim.isAlive() || victim.isSpectator() || owner.isAlliedTo(victim)
@@ -142,6 +175,6 @@ public final class Powder {
             }
         }
         if (blast.repeats() > 0) pending.add(new Blast(blast.owner(), center, blast.level(),
-                blast.repeats() - 1, now + repeatDelay.count(), blast.scale()));
+                blast.repeats() - 1, now + repeatDelay.count(), blast.scale(), false));
     }
 }

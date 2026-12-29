@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" C ", "NBN", " M "],
+  "key": {
+    "C": { "item": "minecraft:chain" },
+    "N": { "item": "minecraft:nether_brick" },
+    "B": { "item": "minecraft:bell" },
+    "M": { "item": "minecraft:magma_cream" }
+  },
+  "result": { "item": "sweet_charm_o_mine:hells_bell" }
+}

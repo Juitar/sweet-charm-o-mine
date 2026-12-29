@@ -6,7 +6,8 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class SweetCharmNetwork {
-    private static final String PROTOCOL_VERSION = "8";
+    // Version 25 separates the two duet inputs and synchronizes their shared grid.
+    private static final String PROTOCOL_VERSION = "25";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(SweetCharm.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -17,6 +18,22 @@ public class SweetCharmNetwork {
     private static int packetId = 0;
 
     public static void register() {
+        CHANNEL.messageBuilder(PipeSmokePacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(PipeSmokePacket::encode).decoder(PipeSmokePacket::decode)
+                .consumerMainThread(PipeSmokePacket::handle).add();
+        CHANNEL.messageBuilder(Arrangement.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
+                .encoder(Arrangement::encode).decoder(Arrangement::decode)
+                .consumerMainThread(Arrangement::handle).add();
+        CHANNEL.messageBuilder(BandInput.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
+                .encoder(BandInput::encode).decoder(BandInput::decode)
+                .consumerMainThread(BandInput::handle).add();
+        CHANNEL.messageBuilder(BandPacket.Sync.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(BandPacket.Sync::encode).decoder(BandPacket.Sync::decode)
+                .consumerMainThread(BandPacket.Sync::handle).add();
+        CHANNEL.messageBuilder(BandCue.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(BandCue::encode).decoder(BandCue::decode)
+                .consumerMainThread(BandCue::handle).add();
+
         CHANNEL.messageBuilder(ReservePacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(ReservePacket::encode)
                 .decoder(ReservePacket::decode)
@@ -33,6 +50,24 @@ public class SweetCharmNetwork {
                 .encoder(CombatSettingsPacket::encode)
                 .decoder(CombatSettingsPacket::decode)
                 .consumerMainThread(CombatSettingsPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(ArcPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ArcPacket::encode)
+                .decoder(ArcPacket::decode)
+                .consumerMainThread(ArcPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(TracerPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(TracerPacket::encode)
+                .decoder(TracerPacket::decode)
+                .consumerMainThread(TracerPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(LooperPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(LooperPacket::encode)
+                .decoder(LooperPacket::decode)
+                .consumerMainThread(LooperPacket::handle)
                 .add();
 
         CHANNEL.messageBuilder(OpenPocketPacket.class, nextId())
@@ -52,6 +87,10 @@ public class SweetCharmNetwork {
                 .decoder(SwitchPocketPacket::decode)
                 .consumerMainThread(SwitchPocketPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(BellPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(BellPacket::encode).decoder(BellPacket::decode)
+                .consumerMainThread(BellPacket::handle).add();
     }
 
     private static int nextId() {

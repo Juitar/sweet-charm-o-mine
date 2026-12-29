@@ -1,0 +1,6 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#gunswithoutroses:gun/shotgun", "required": false }
+  ]
+}

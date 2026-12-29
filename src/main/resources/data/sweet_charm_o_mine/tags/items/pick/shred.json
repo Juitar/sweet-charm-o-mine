@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "gwrexpansions:skullcrusher_pulverizer", "required": false },
+    { "id": "gwrexpansions:ignitium_gatling", "required": false }
+  ]
+}

@@ -1,5 +1,8 @@
 package juitar.sweet_charm_o_mine.client;
 
+import juitar.sweet_charm_o_mine.music.Backline;
+import juitar.sweet_charm_o_mine.network.Arrangement;
+
 import juitar.sweet_charm_o_mine.config.CombatConfig;
 import juitar.sweet_charm_o_mine.network.CombatSettingsPacket;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
@@ -59,6 +62,36 @@ public class ClothConfigScreen {
                 .setDefaultValue(true).setSaveConsumer(v -> client.watchBell = v).build());
         clientCategory.addEntry(entryBuilder.startBooleanToggle(label("watchTicking"), client.watchTicking)
                 .setDefaultValue(true).setSaveConsumer(v -> client.watchTicking = v).build());
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("looperHud"), client.looperHud)
+                .setDefaultValue(true).setSaveConsumer(v -> client.looperHud = v).build());
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("looperAudio"), client.looperAudio)
+                .setDefaultValue(true).setSaveConsumer(v -> client.looperAudio = v).build());
+
+        clientCategory.addEntry(entryBuilder.startEnumSelector(label("beatHudMode"), BeatHudMode.class, client.beatHudMode)
+                .setEnumNameProvider(v -> label("beatHudMode." + v.name().toLowerCase(Locale.ROOT)))
+                .setDefaultValue(BeatHudMode.BOTH).setSaveConsumer(v -> client.beatHudMode = v).build());
+        clientCategory.addEntry(entryBuilder.startBooleanToggle(label("pickHud"), client.pickHud)
+                .setDefaultValue(true).setSaveConsumer(v -> client.pickHud = v).build());
+        var placement = entryBuilder.startSubCategory(label("bandLayout")).setExpanded(false);
+        placement.add(entryBuilder.startIntSlider(label("bandHudScale"), client.bandHudScale, 75, 150)
+                .setDefaultValue(100).setSaveConsumer(v -> client.bandHudScale = v).build());
+        placement.add(entryBuilder.startIntSlider(label("beatHudLift"), client.beatHudLift, 0, 48)
+                .setDefaultValue(0).setSaveConsumer(v -> client.beatHudLift = v).build());
+        placement.add(entryBuilder.startIntSlider(label("bandDockInset"), client.bandDockInset, 0, 120)
+                .setDefaultValue(0).setSaveConsumer(v -> client.bandDockInset = v).build());
+        placement.add(entryBuilder.startIntSlider(label("bandDockLift"), client.bandDockLift, 0, 80)
+                .setDefaultValue(0).setSaveConsumer(v -> client.bandDockLift = v).build());
+        clientCategory.addEntry(placement.build());
+        clientCategory.addEntry(entryBuilder.startEnumSelector(label("song"), Arrangement.Style.class, client.song)
+                .setEnumNameProvider(v -> label("song." + v.name().toLowerCase(Locale.ROOT)))
+                .setDefaultValue(Arrangement.Style.AUTO).setSaveConsumer(v -> client.song = v).build());
+        clientCategory.addEntry(entryBuilder.startEnumSelector(label("chord"), Backline.Chord.class, client.chord)
+                .setEnumNameProvider(v -> v == Backline.Chord.AUTO ? label("chord.auto") : Component.literal(v.name()))
+                .setDefaultValue(Backline.Chord.AUTO).setSaveConsumer(v -> client.chord = v).build());
+        clientCategory.addEntry(entryBuilder.startIntSlider(label("bandVolume"), client.bandVolume, 0, 100)
+                .setDefaultValue(75).setSaveConsumer(v -> client.bandVolume = v).build());
+        clientCategory.addEntry(entryBuilder.startIntSlider(label("techniqueVolume"), client.techniqueVolume, 0, 100)
+                .setDefaultValue(85).setSaveConsumer(v -> client.techniqueVolume = v).build());
 
         ConfigCategory combat = builder.getOrCreateCategory(label("combat"));
         boolean remote = CombatConfig.isRemote();
@@ -67,7 +100,11 @@ public class ClothConfigScreen {
         SubCategoryBuilder section = null;
         for (CombatConfig.Setting field : CombatConfig.ALL) {
             if (!group.equals(field.group)) {
-                if (section != null) combat.addEntry(section.build());
+                if (section != null) {
+                    addBoolEntries(entryBuilder, section, group, remote);
+                    addListEntries(entryBuilder, section, group, remote);
+                    combat.addEntry(section.build());
+                }
                 group = field.group;
                 section = entryBuilder.startSubCategory(Component.translatable(group.equals("gear")
                                 ? "curios.identifier.gear" : "item.sweet_charm_o_mine." + group))
@@ -89,15 +126,47 @@ public class ClothConfigScreen {
                 section.add(entry);
             }
         }
-        if (section != null) combat.addEntry(section.build());
+        if (section != null) {
+            addBoolEntries(entryBuilder, section, group, remote);
+            addListEntries(entryBuilder, section, group, remote);
+            combat.addEntry(section.build());
+        }
         builder.setSavingRunnable(() -> {
             ClientConfig.save();
             if (!remote && !CombatConfig.isRemote()) {
-                CombatConfig.SPEC.save();
+                CombatConfig.save();
                 CombatSettingsPacket.broadcast();
             }
         });
         return builder.build();
+    }
+
+    private static void addBoolEntries(ConfigEntryBuilder entryBuilder, SubCategoryBuilder section,
+                                       String group, boolean remote) {
+        for (CombatConfig.BoolSetting flag : CombatConfig.ALL_BOOLS) {
+            if (!flag.group.equals(group)) continue;
+            var entry = entryBuilder.startBooleanToggle(label(flag.key), flag.get())
+                    .setDefaultValue(flag.initial)
+                    .setSaveConsumer(flag::set)
+                    .setTooltip(label(flag.key + ".tooltip"))
+                    .build();
+            entry.setEditable(!remote);
+            section.add(entry);
+        }
+    }
+
+    private static void addListEntries(ConfigEntryBuilder entryBuilder, SubCategoryBuilder section,
+                                       String group, boolean remote) {
+        for (CombatConfig.ListSetting list : CombatConfig.ALL_LISTS) {
+            if (!list.group.equals(group)) continue;
+            var entry = entryBuilder.startStrList(label(list.key), list.get())
+                    .setDefaultValue(list.initial)
+                    .setSaveConsumer(list::set)
+                    .setTooltip(label(list.key + ".tooltip"))
+                    .build();
+            entry.setEditable(!remote);
+            section.add(entry);
+        }
     }
 
     private static Component label(String key) {

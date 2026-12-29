@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#sweet_charm_o_mine:pick/alternate_picking", "required": false },
+    { "id": "#gunswithoutroses:gun/pistol", "required": false },
+    { "id": "#gunswithoutroses:gun/burst", "required": false },
+    { "id": "#gunswithoutroses:gun/burstgun", "required": false },
+    { "id": "#gunswithoutroses:gun/gatling", "required": false }
+  ]
+}

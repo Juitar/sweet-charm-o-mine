@@ -50,6 +50,14 @@ public class SweetCharmItems {
     public static final RegistryObject<CurioItem> GHOST_POCKET_WATCH = initItem(() -> new CombatItem(defP().stacksTo(1)), "ghost_pocket_watch");
     public static final RegistryObject<CurioItem> LEAD_SINKER = initItem(() -> new CombatItem(defP().stacksTo(1)), "lead_sinker");
     public static final RegistryObject<CurioItem> COWBOY_HAT = initItem(() -> new CombatItem(defP().stacksTo(1)), "cowboy_hat");
+    public static final RegistryObject<CurioItem> COLORFUL_COCKTAIL = initItem(() -> new CombatItem(defP().stacksTo(1)), "colorful_cocktail");
+    public static final RegistryObject<CurioItem> PORTABLE_HIGH_VOLTAGE = initItem(() -> new CombatItem(defP().stacksTo(1)), "portable_high_voltage");
+    public static final RegistryObject<CurioItem> SPURS = initItem(() -> new CombatItem(defP().stacksTo(1)), "spurs");
+    public static final RegistryObject<CurioItem> GILDED_COIN = initItem(() -> new CombatItem(defP().stacksTo(1)), "gilded_coin");
+    public static final RegistryObject<CurioItem> GROOVE = initItem(() -> new CombatItem(defP().stacksTo(1)), "groove");
+    public static final RegistryObject<CurioItem> RESONANCE_TUNING_FORK = initItem(() -> new CombatItem(defP().stacksTo(1)), "resonance_tuning_fork");
+    public static final RegistryObject<CurioItem> LOOPER_PEDAL = initItem(() -> new CombatItem(defP().stacksTo(1)), "looper_pedal");
+    public static final RegistryObject<CurioItem> HELLS_BELL = initItem(() -> new CombatItem(defP().stacksTo(1)), "hells_bell");
 
     @SubscribeEvent
     public static void remapLegacyItems(MissingMappingsEvent event) {

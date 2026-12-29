@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "gwrexpansions:tidal_flow", "required": false },
+    { "id": "gwrexpansions:tidal_ebb", "required": false }
+  ]
+}

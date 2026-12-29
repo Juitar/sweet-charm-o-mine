@@ -1,7 +1,11 @@
 package juitar.sweet_charm_o_mine.client;
 
+import juitar.sweet_charm_o_mine.music.Backline;
+import juitar.sweet_charm_o_mine.network.Arrangement;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.annotations.SerializedName;
 import juitar.sweet_charm_o_mine.SweetCharm;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
@@ -66,6 +70,19 @@ public class ClientConfig {
         public boolean reserveHud = true;
         public boolean watchBell = true;
         public boolean watchTicking = true;
+        public boolean looperHud = true;
+        public boolean looperAudio = true;
+        @SerializedName(value = "pickHud", alternate = "bandHud")
+        public boolean pickHud = true;
+        public BeatHudMode beatHudMode;
+        public int bandHudScale = 100;
+        public int beatHudLift;
+        public int bandDockInset;
+        public int bandDockLift;
+        public Arrangement.Style song = Arrangement.Style.AUTO;
+        public Backline.Chord chord = Backline.Chord.AUTO;
+        public int bandVolume = 75;
+        public int techniqueVolume = 85;
         
         public ConfigData() {}
         
@@ -75,6 +92,9 @@ public class ClientConfig {
     }
     
     private static ConfigData configData = new ConfigData();
+    static {
+        normalizeConfig();
+    }
     
     /**
      * 获取配置文件路径
@@ -167,6 +187,16 @@ public class ClientConfig {
     }
 
     private static void normalizeConfig() {
+        // Legacy bandHud controlled both the Pick and the rhythm row. Migrate once, before editing either.
+        if (configData.beatHudMode == null) configData.beatHudMode = configData.pickHud ? BeatHudMode.BOTH : BeatHudMode.OFF;
+        if (configData.chord == null) configData.chord = Backline.Chord.AUTO;
+        configData.bandHudScale = Math.max(75, Math.min(150, configData.bandHudScale));
+        configData.beatHudLift = Math.max(0, Math.min(48, configData.beatHudLift));
+        configData.bandDockInset = Math.max(0, Math.min(120, configData.bandDockInset));
+        configData.bandDockLift = Math.max(0, Math.min(80, configData.bandDockLift));
+        if (configData.song == null) configData.song = Arrangement.Style.AUTO;
+        configData.bandVolume = Math.max(0, Math.min(100, configData.bandVolume));
+        configData.techniqueVolume = Math.max(0, Math.min(100, configData.techniqueVolume));
         if (configData.ammoOverlayPosition == null || configData.ammoOverlayPosition.isBlank()) {
             configData.ammoOverlayPosition = OverlayPosition.RIGHT_LOWER.getId();
         }

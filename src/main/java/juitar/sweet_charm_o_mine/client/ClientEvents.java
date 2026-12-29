@@ -21,6 +21,10 @@ public class ClientEvents {
     public static void onPlayerLoggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
         CombatConfig.setRemote(null);
         ClientData.setCurrentlyZooming(false);
+        HighVoltageRenderer.clear();
+        TracerRenderer.clear();
+        LooperEffects.clear();
+        ReserveHud.clear();
         ClientConfig.save();
     }
     

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SGL",
+    "ABA",
+    " M "
+  ],
+  "key": {
+    "S": { "item": "minecraft:sweet_berries" },
+    "G": { "item": "minecraft:glow_berries" },
+    "L": { "item": "minecraft:slime_ball" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "B": { "item": "minecraft:glass_bottle" },
+    "M": { "item": "minecraft:sugar" }
+  },
+  "result": { "item": "sweet_charm_o_mine:colorful_cocktail" }
+}

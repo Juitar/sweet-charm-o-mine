@@ -6,13 +6,21 @@ public record WatchTimer(Phase phase, long start, int ticks) {
     public static final WatchTimer OFF = new WatchTimer(Phase.OFF, 0, 0);
 
     public static WatchTimer equip(long now, int cooldownSeconds) {
-        return cooldownSeconds == 0 ? new WatchTimer(Phase.READY, now, 0)
-                : new WatchTimer(Phase.CHARGING, now, cooldownSeconds * 20);
+        return equipTicks(now, cooldownSeconds * 20);
+    }
+
+    static WatchTimer equipTicks(long now, int ticks) {
+        return ticks == 0 ? new WatchTimer(Phase.READY, now, 0)
+                : new WatchTimer(Phase.CHARGING, now, ticks);
     }
 
     public WatchTimer advance(long now, int cooldownSeconds) {
+        return advanceTicks(now, cooldownSeconds * 20);
+    }
+
+    WatchTimer advanceTicks(long now, int cooldownTicks) {
         if (phase == Phase.ACTIVE && now >= start + ticks) {
-            return equip(start + ticks, cooldownSeconds).advance(now, cooldownSeconds);
+            return equipTicks(start + ticks, cooldownTicks).advanceTicks(now, cooldownTicks);
         }
         if (phase == Phase.CHARGING && now >= start + ticks) {
             return new WatchTimer(Phase.READY, start + ticks, 0);

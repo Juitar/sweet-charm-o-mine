@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#gunswithoutroses:gun/sniper", "required": false },
+    { "id": "#gunswithoutroses:gun/charge", "required": false },
+    { "id": "#gunswithoutroses:gun/launcher", "required": false }
+  ]
+}

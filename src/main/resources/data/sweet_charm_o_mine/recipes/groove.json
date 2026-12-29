@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" R ", "JCJ", "ANA"],
+  "key": {
+    "R": { "item": "minecraft:redstone_torch" },
+    "J": { "item": "minecraft:dark_oak_planks" },
+    "C": { "item": "minecraft:clock" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "N": { "item": "minecraft:note_block" }
+  },
+  "result": { "item": "sweet_charm_o_mine:groove" }
+}

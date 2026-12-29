@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NGN",
+    "GIG",
+    "NGN"
+  ],
+  "key": {
+    "N": { "item": "minecraft:gold_nugget" },
+    "G": { "item": "minecraft:gold_ingot" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": { "item": "sweet_charm_o_mine:gilded_coin" }
+}

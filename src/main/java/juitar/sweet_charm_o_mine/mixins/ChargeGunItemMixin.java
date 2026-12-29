@@ -1,6 +1,7 @@
 package juitar.sweet_charm_o_mine.mixins;
 
 import juitar.sweet_charm_o_mine.combat.CowboyHat;
+import juitar.sweet_charm_o_mine.combat.ShotEffects;
 import juitar.sweet_charm_o_mine.items.AmmoResolver;
 import lykrast.gunswithoutroses.item.ChargeGunItem;
 import net.minecraft.world.entity.LivingEntity;
@@ -25,6 +26,7 @@ public class ChargeGunItemMixin {
             target = "Lnet/minecraft/world/item/ItemCooldowns;addCooldown(Lnet/minecraft/world/item/Item;I)V"))
     private void sweetCharm$cooldown(ItemCooldowns cooldowns, Item item, int delay,
                                      ItemStack stack, Level level, LivingEntity user) {
-        if (!CowboyHat.skip((Player) user, stack)) cooldowns.addCooldown(item, delay);
+        Player player = (Player) user;
+        if (!CowboyHat.skip(player, stack)) cooldowns.addCooldown(item, ShotEffects.cooldown(player, delay));
     }
 }

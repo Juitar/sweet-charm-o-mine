@@ -12,29 +12,53 @@ import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 @Mod.EventBusSubscriber(modid = SweetCharm.MODID)
-public record CombatSettingsPacket(double[] values) {
+public record CombatSettingsPacket(double[] values, List<List<String>> lists, boolean[] bools) {
+    public CombatSettingsPacket(double[] values) {
+        this(values, CombatConfig.listSnapshot(), CombatConfig.boolSnapshot());
+    }
+
     public void encode(FriendlyByteBuf buffer) {
         for (double value : values) buffer.writeDouble(value);
+        buffer.writeVarInt(lists.size());
+        for (List<String> list : lists) {
+            buffer.writeVarInt(list.size());
+            for (String entry : list) buffer.writeUtf(entry);
+        }
+        buffer.writeVarInt(bools.length);
+        for (boolean flag : bools) buffer.writeBoolean(flag);
     }
 
     public static CombatSettingsPacket decode(FriendlyByteBuf buffer) {
         double[] settings = new double[CombatConfig.ALL.size()];
         for (int i = 0; i < settings.length; i++) settings[i] = buffer.readDouble();
-        return new CombatSettingsPacket(settings);
+        int listCount = buffer.readVarInt();
+        List<List<String>> decodedLists = new ArrayList<>(listCount);
+        for (int i = 0; i < listCount; i++) {
+            int size = buffer.readVarInt();
+            List<String> entries = new ArrayList<>(size);
+            for (int j = 0; j < size; j++) entries.add(buffer.readUtf());
+            decodedLists.add(List.copyOf(entries));
+        }
+        int boolCount = buffer.readVarInt();
+        boolean[] decodedBools = new boolean[boolCount];
+        for (int i = 0; i < boolCount; i++) decodedBools[i] = buffer.readBoolean();
+        return new CombatSettingsPacket(settings, List.copyOf(decodedLists), decodedBools);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {
         // The integrated server already shares its config with the host.
-        if (!context.get().getNetworkManager().isMemoryConnection()) CombatConfig.setRemote(values);
+        if (!context.get().getNetworkManager().isMemoryConnection()) CombatConfig.setRemote(values, lists, bools);
         context.get().setPacketHandled(true);
     }
 
     private static void send(ServerPlayer player) {
         SweetCharmNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                new CombatSettingsPacket(CombatConfig.snapshot()));
+                new CombatSettingsPacket(CombatConfig.snapshot(), CombatConfig.listSnapshot(), CombatConfig.boolSnapshot()));
     }
 
     @SubscribeEvent
@@ -42,8 +66,15 @@ public record CombatSettingsPacket(double[] values) {
         if (event.getEntity() instanceof ServerPlayer player) send(player);
     }
 
+    public static void load(ModConfigEvent.Loading event) {
+        if (event.getConfig().getSpec() == CombatConfig.SPEC) CombatConfig.refresh();
+    }
+
     public static void reload(ModConfigEvent.Reloading event) {
-        if (event.getConfig().getSpec() == CombatConfig.SPEC) broadcast();
+        if (event.getConfig().getSpec() == CombatConfig.SPEC) {
+            CombatConfig.refresh();
+            broadcast();
+        }
     }
 
     public static void broadcast() {

@@ -99,7 +99,8 @@ public final class CowboyHat {
             double delay = gun instanceof GatlingItem gatling ? gatling.getFireDelayFractional(held, player)
                     : gun.getFireDelay(held, player);
             int before = state.reserve.count();
-            state.reserve.tick(player.tickCount, delay * ShotEffects.delayFactor(player), reserveCapacity.count());
+            double interval = delay * ShotEffects.delayFactor(player) / (1 + Resonance.bonus(player));
+            state.reserve.tick(player.tickCount, interval, reserveCapacity.count());
             if (before != state.reserve.count()) state.send(player, false);
         }
     }
