@@ -167,6 +167,8 @@ dependencies {
     if (gwreJar.isFile()) {
         runtimeOnly fg.deobf("local.gwre:gwrexpansions:${gwreVersion}")
         runtimeOnly fg.deobf("curse.maven:geckolib-388172:6333474")
+        runtimeOnly fg.deobf("curse.maven:lionfish-api-1001614:5911889")
+        runtimeOnly fg.deobf("curse.maven:lendercataclysm-551586:6849032")
     } else {
         logger.lifecycle("Skipping local GWRE ${gwreVersion}: set -PgwreLibs to the directory containing ${gwreJar.name}")
     }
