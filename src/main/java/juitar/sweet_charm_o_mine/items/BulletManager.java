@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 public class BulletManager {
-    private static final String DEDICATED_POCKET_SLOT = "bulletpocket";
+    public static final String DEDICATED_POCKET_SLOT = "bulletpocket";
     
     /**
      * 检查玩家是否佩戴了子弹口袋
@@ -100,11 +100,10 @@ public class BulletManager {
     public static Optional<ItemStack> getActivePocket(Player player) {
         List<ItemStack> pockets = getEquippedPockets(player);
         ItemStack selected = getSelectedAmmoTemplate(player);
-        if (!selected.isEmpty()) {
-            for (ItemStack pocket : pockets) {
-                if (PocketItem.getAmmoCount(pocket, selected) > 0) {
-                    return Optional.of(pocket);
-                }
+        for (ItemStack pocket : pockets) {
+            if (selected.isEmpty() ? !PocketItem.resolveSelectedAmmo(pocket, false).isEmpty()
+                    : PocketItem.getAmmoCount(pocket, selected) > 0) {
+                return Optional.of(pocket);
             }
         }
 
@@ -162,27 +161,7 @@ public class BulletManager {
     }
 
     public static ItemStack cycleSelectedAmmo(Player player, int direction) {
-        List<PocketItem.AmmoEntry> entries = getDistinctAmmoEntries(player);
-        if (entries.isEmpty()) {
-            for (ItemStack pocket : getEquippedPockets(player)) {
-                PocketItem.setSelectedAmmoTemplate(pocket, ItemStack.EMPTY);
-            }
-            return ItemStack.EMPTY;
-        }
-
-        ItemStack selected = getSelectedAmmoTemplate(player);
-        int currentIndex = -1;
-        for (int i = 0; i < entries.size(); i++) {
-            if (!selected.isEmpty() && ItemStack.isSameItemSameTags(entries.get(i).stack(), selected)) {
-                currentIndex = i;
-                break;
-            }
-        }
-
-        int nextIndex = currentIndex < 0
-                ? 0
-                : Math.floorMod(currentIndex + (direction < 0 ? -1 : 1), entries.size());
-        ItemStack next = entries.get(nextIndex).stack().copy();
+        ItemStack next = PocketItem.cycleAmmo(getDistinctAmmoEntries(player), getSelectedAmmoTemplate(player), direction);
         setSelectedAmmoTemplate(getEquippedPockets(player), next);
         return next;
     }
@@ -202,152 +181,111 @@ public class BulletManager {
         return selected;
     }
     
-    /**
-     * 获取子弹口袋中的所有物品
-     */
+    // Keep empty slots in place. Auto-collection must not rearrange a manually organized pocket.
     private static List<ItemStack> getPocketItems(ItemStack pocket) {
         List<ItemStack> items = new ArrayList<>();
         CompoundTag tag = pocket.getTag();
-        if (tag != null && tag.contains("Inventory")) {
-            ListTag inventoryList = tag.getList("Inventory", Tag.TAG_COMPOUND);
-            for (int i = 0; i < inventoryList.size(); i++) {
-                CompoundTag slotTag = inventoryList.getCompound(i);
-                ItemStack slotStack = ItemStack.of(slotTag);
-                if (!slotStack.isEmpty()) {
-                    items.add(slotStack);
-                }
-            }
+        if (tag != null) {
+            ListTag contents = tag.getList("Inventory", Tag.TAG_COMPOUND);
+            for (int i = 0; i < contents.size(); i++) items.add(ItemStack.of(contents.getCompound(i)));
         }
         return items;
     }
-    
-    /**
-     * 保存子弹口袋中的物品
-     */
+
     private static void savePocketItems(ItemStack pocket, List<ItemStack> items) {
-        CompoundTag tag = pocket.getOrCreateTag();
-        ListTag inventoryList = new ListTag();
-        
-        for (ItemStack item : items) {
-            if (!item.isEmpty()) {
-                CompoundTag slotTag = new CompoundTag();
-                item.save(slotTag);
-                inventoryList.add(slotTag);
-            }
-        }
-        
-        tag.put("Inventory", inventoryList);
+        ListTag contents = new ListTag();
+        for (ItemStack item : items) contents.add(item.save(new CompoundTag()));
+        pocket.getOrCreateTag().put("Inventory", contents);
     }
-    
-    /**
-     * 尝试从子弹口袋中消耗指定数量的子弹
-     */
+
+    // GWRE checks its special ammunition by item even when a skull or core was renamed.
+    private static boolean matches(ItemStack stack, ItemStack template) {
+        return !stack.isEmpty() && stack.is(template.getItem())
+                && (ItemStack.isSameItemSameTags(stack, template) || SpecialAmmo.isSpecial(template));
+    }
+
     public static boolean consumeBullets(Player player, ItemStack bulletType, int amount) {
+        if (amount < 0 || getBulletCount(player, bulletType) < amount) return false;
         int remaining = amount;
-        
-        // 第一遍：计算可用数量
-        int available = 0;
         for (ItemStack pocket : getEquippedPockets(player)) {
-            for (ItemStack stack : getPocketItems(pocket)) {
-                if (ItemStack.isSameItemSameTags(stack, bulletType)) {
-                    available += stack.getCount();
-                }
+            if (remaining == 0) break;
+            List<ItemStack> items = getPocketItems(pocket);
+            int before = remaining;
+            for (ItemStack stack : items) {
+                if (remaining == 0) break;
+                if (!matches(stack, bulletType)) continue;
+                int take = Math.min(remaining, stack.getCount());
+                stack.shrink(take);
+                remaining -= take;
             }
+            if (remaining < before) savePocketItems(pocket, items);
         }
-        
-        if (available < amount) return false;
-        
-        // 第二遍：实际消耗
-        for (ItemStack pocket : getEquippedPockets(player)) {
-            List<ItemStack> updatedItems = new ArrayList<>();
-            boolean changed = false;
-            for (ItemStack stack : getPocketItems(pocket)) {
-                if (remaining > 0 && ItemStack.isSameItemSameTags(stack, bulletType)) {
-                    int toConsume = Math.min(remaining, stack.getCount());
-                    stack.shrink(toConsume);
-                    remaining -= toConsume;
-                    changed = true;
-                }
-
-                if (!stack.isEmpty()) {
-                    updatedItems.add(stack);
-                }
-            }
-
-            if (changed) {
-                savePocketItems(pocket, updatedItems);
-            }
-
-            if (remaining == 0) {
-                break;
-            }
-        }
-        
         return remaining == 0;
     }
-    
-    /**
-     * 尝试向子弹口袋中添加子弹
-     */
-    public static int addBullets(Player player, ItemStack bulletStack) {
-        ItemStack toAdd = bulletStack.copy();
-        int originalCount = toAdd.getCount();
-        
-        // 先补已有堆叠，再使用空槽，顺序与供弹优先级一致。
-        for (ItemStack pocket : getEquippedPockets(player)) {
-            if (toAdd.isEmpty()) break;
 
-            List<ItemStack> items = getPocketItems(pocket);
-            boolean added = false;
-            for (ItemStack existing : items) {
-                if (!toAdd.isEmpty() && ItemStack.isSameItemSameTags(existing, toAdd)) {
-                    int maxStack = existing.getMaxStackSize();
-                    int canAdd = maxStack - existing.getCount();
-                    if (canAdd > 0) {
-                        int adding = Math.min(canAdd, toAdd.getCount());
-                        existing.grow(adding);
-                        toAdd.shrink(adding);
-                        added = true;
-                    }
+    public static int addBullets(Player player, ItemStack bulletStack) {
+        if (!PocketUpgrades.canStore(bulletStack)) return 0;
+        var deposit = new Deposit(getEquippedPockets(player));
+        int moved = deposit.insert(bulletStack, bulletStack.getCount());
+        deposit.save();
+        return moved;
+    }
+
+    /** Decode each pocket once for a whole inventory sweep, then save only changed pockets. */
+    static final class Deposit {
+        private final List<ItemStack> pockets;
+        private final List<List<ItemStack>> contents;
+        private final boolean[] changed;
+
+        Deposit(List<ItemStack> pockets) {
+            this.pockets = pockets;
+            this.contents = pockets.stream().map(BulletManager::getPocketItems).toList();
+            this.changed = new boolean[pockets.size()];
+        }
+
+        int insert(ItemStack ammo, int amount) {
+            int left = amount;
+            for (int p = 0; p < pockets.size() && left > 0; p++) {
+                for (ItemStack stack : contents.get(p)) {
+                    if (left == 0) break;
+                    if (!ItemStack.isSameItemSameTags(stack, ammo)) continue;
+                    int moved = Math.min(left, stack.getMaxStackSize() - stack.getCount());
+                    if (moved <= 0) continue;
+                    stack.grow(moved);
+                    left -= moved;
+                    changed[p] = true;
                 }
             }
-
-            if (added) {
-                savePocketItems(pocket, items);
+            for (int p = 0; p < pockets.size() && left > 0; p++) {
+                var items = contents.get(p);
+                int size = ((PocketItem) pockets.get(p).getItem()).getSlotCount();
+                for (int i = 0; i < size && left > 0; i++) {
+                    if (i < items.size() && !items.get(i).isEmpty()) continue;
+                    int moved = Math.min(left, ammo.getMaxStackSize());
+                    var split = ammo.copyWithCount(moved);
+                    if (i == items.size()) items.add(split);
+                    else items.set(i, split);
+                    left -= moved;
+                    changed[p] = true;
+                }
             }
+            return amount - left;
         }
 
-        for (ItemStack pocket : getEquippedPockets(player)) {
-            if (toAdd.isEmpty()) break;
-            if (!(pocket.getItem() instanceof PocketItem pocketItem)) continue;
-
-            List<ItemStack> items = getPocketItems(pocket);
-            if (items.size() < pocketItem.getSlotCount()) {
-                ItemStack split = toAdd.copy();
-                split.setCount(Math.min(toAdd.getCount(), toAdd.getMaxStackSize()));
-                items.add(split);
-                toAdd.shrink(split.getCount());
-                savePocketItems(pocket, items);
+        void save() {
+            for (int p = 0; p < pockets.size(); p++) {
+                if (changed[p]) savePocketItems(pockets.get(p), contents.get(p));
             }
         }
-        
-        return originalCount - (toAdd.isEmpty() ? 0 : toAdd.getCount());
     }
-    
-    /**
-     * 获取子弹口袋中指定类型子弹的数量
-     */
+
     public static int getBulletCount(Player player, ItemStack bulletType) {
         int count = 0;
-        
         for (ItemStack pocket : getEquippedPockets(player)) {
             for (ItemStack stack : getPocketItems(pocket)) {
-                if (ItemStack.isSameItemSameTags(stack, bulletType)) {
-                    count += stack.getCount();
-                }
+                if (matches(stack, bulletType)) count += stack.getCount();
             }
         }
-        
         return count;
     }
 }

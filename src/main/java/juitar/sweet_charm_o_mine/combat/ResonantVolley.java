@@ -18,14 +18,13 @@ import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.*;
 
 /** One per real trigger. Only the original rounds share it, never a ghost, fragment or replay. */
 public final class ResonantVolley {
-    private final boolean scope, pierce, slime, cocktail;
+    private final boolean scope, slime, cocktail;
     private final Map<Integer, Integer> firstPellet;
     private final Set<Integer> pushed;
     private static final Map<ServerPlayer, Mix> MIXES = new WeakHashMap<>();
 
-    ResonantVolley(boolean scope, boolean pierce, boolean slime, boolean shells, boolean cocktail) {
+    ResonantVolley(boolean scope, boolean slime, boolean shells, boolean cocktail) {
         this.scope = scope;
-        this.pierce = pierce;
         this.slime = slime;
         this.cocktail = cocktail;
         firstPellet = shells ? new HashMap<>() : null;
@@ -34,7 +33,7 @@ public final class ResonantVolley {
 
     // These are properties of an individual round. A piercing pellet can touch several targets.
     public final class Impact {
-        private Integer firstTarget, head;
+        private Integer head;
         private boolean bounced;
 
         public void headshot(int target) { head = target; }
@@ -46,10 +45,6 @@ public final class ResonantVolley {
             int id = victim.getId();
             if (scope && head != null && head == id && SNIPER_SCOPE.get().isEquippedBy(p))
                 victim.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60), p);
-            if (pierce && BULLET_SHELL_CHARM.get().isEquippedBy(p)) {
-                if (firstTarget == null) firstTarget = id;
-                else if (firstTarget != id) victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60), p);
-            }
             if (slime && bounced && SLIME_CHARM.get().isEquippedBy(p))
                 victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40), p);
             if (firstPellet != null && SHELL.get().isEquippedBy(p)) {

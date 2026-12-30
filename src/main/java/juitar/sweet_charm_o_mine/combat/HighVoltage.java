@@ -15,6 +15,10 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -23,7 +27,6 @@ import net.minecraftforge.network.PacketDistributor;
 import java.util.*;
 
 import static juitar.sweet_charm_o_mine.config.CombatConfig.*;
-import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.HELLS_BELL;
 import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.PORTABLE_HIGH_VOLTAGE;
 
 @Mod.EventBusSubscriber(modid = SweetCharm.MODID)
@@ -31,7 +34,45 @@ public final class HighVoltage {
     private static final Set<UUID> ACTIVE_SYNC = new HashSet<>();
     private static final Map<UUID, Map<Integer, Long>> SHOCK_COOLDOWN = new HashMap<>();
 
+    private static final Map<ServerLevel, Set<BulletEntity>> BULLETS = new IdentityHashMap<>();
+
+    // Some rounds are discarded during collision (or never spawned for Spurs). Keep only
+    // their actual swept segment until this level's END, never a speculative full velocity.
+    private record Segment(Vec3 from, Vec3 to) {}
+    private static final Map<ServerLevel, Map<BulletEntity, Segment>> IMPACTS = new IdentityHashMap<>();
+    private static final Map<BulletEntity, Set<Integer>> DISCHARGED = new WeakHashMap<>();
+
+    public static void impact(BulletEntity bullet, Vec3 from, Vec3 to) {
+        if (!(bullet.level() instanceof ServerLevel level) || !(bullet.getOwner() instanceof Player owner)
+                || arcDamage.get() <= 0 || !PORTABLE_HIGH_VOLTAGE.get().isEquippedBy(owner)) return;
+        IMPACTS.computeIfAbsent(level, ignored -> new LinkedHashMap<>()).put(bullet, new Segment(from, to));
+    }
+
     private HighVoltage() {}
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void joined(EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof BulletEntity bullet) {
+            BULLETS.computeIfAbsent(level, ignored -> new LinkedHashSet<>()).add(bullet);
+        }
+    }
+
+    @SubscribeEvent
+    public static void left(EntityLeaveLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof BulletEntity bullet) {
+            var bullets = BULLETS.get(level);
+            if (bullets != null) bullets.remove(bullet);
+        }
+    }
+
+    @SubscribeEvent
+    public static void unload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            BULLETS.remove(level);
+            IMPACTS.remove(level);
+            DISCHARGED.keySet().removeIf(b -> b.level() == level);
+        }
+    }
 
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -51,11 +92,28 @@ public final class HighVoltage {
         double dmgScale = arcDamage.fraction();
 
         Map<Player, List<BulletEntity>> grouped = new LinkedHashMap<>();
-        for (var entity : level.getAllEntities()) {
-            if (!(entity instanceof BulletEntity bullet) || bullet.isRemoved() || !bullet.isAlive()) continue;
-            if (!(bullet.getOwner() instanceof Player owner) || !owner.isAlive() || owner.isSpectator()) continue;
-            if (!PORTABLE_HIGH_VOLTAGE.get().isEquippedBy(owner)) continue;
-            grouped.computeIfAbsent(owner, p -> new ArrayList<>()).add(bullet);
+        var impacts = IMPACTS.remove(level);
+        var active = BULLETS.get(level);
+        if (active != null) {
+            // Another join listener can still cancel after ours.
+            active.removeIf(b -> b.isRemoved() || !b.isAddedToWorld());
+            Map<Player, Boolean> equipped = new IdentityHashMap<>();
+            for (var bullet : active) {
+                if (!(bullet.getOwner() instanceof Player owner) || !owner.isAlive() || owner.isSpectator()) continue;
+                if (!equipped.computeIfAbsent(owner, p -> PORTABLE_HIGH_VOLTAGE.get().isEquippedBy(p))) continue;
+                grouped.computeIfAbsent(owner, p -> new ArrayList<>()).add(bullet);
+            }
+        }
+
+        Map<Player, List<BulletEntity>> spent = new LinkedHashMap<>();
+        if (impacts != null) {
+            for (var bullet : impacts.keySet()) {
+                // Surviving piercing and bouncing rounds already have a live path below.
+                if (!bullet.isRemoved() || !(bullet.getOwner() instanceof Player owner)
+                        || !owner.isAlive() || owner.isSpectator() || owner.level() != level) continue;
+                spent.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(bullet);
+                grouped.computeIfAbsent(owner, ignored -> new ArrayList<>());
+            }
         }
 
         long now = level.getGameTime();
@@ -64,7 +122,6 @@ public final class HighVoltage {
         for (var entry : grouped.entrySet()) {
             Player owner = entry.getKey();
             List<BulletEntity> bullets = entry.getValue();
-            if (bullets.isEmpty()) continue;
 
             List<Edge> edges = bullets.size() >= 2
                     ? buildChains(level, bullets, rangeSqr, maxLinks)
@@ -78,22 +135,26 @@ public final class HighVoltage {
 
             List<ArcPacket.Shock> shocks = new ArrayList<>();
             if (dmgScale > 0 && shockRadius > 0) {
-                int interval = Resonance.shorter(owner, arcInterval.count());
-                Map<Integer, Long> cooldowns = SHOCK_COOLDOWN.computeIfAbsent(owner.getUUID(), k -> new HashMap<>());
-                long retention = Math.max(200L, interval + 20L);
+                var cooldowns = SHOCK_COOLDOWN.computeIfAbsent(owner.getUUID(), k -> new HashMap<>());
+                long retention = Math.max(200L, arcInterval.count() + 20L);
                 cooldowns.values().removeIf(last -> now - last > retention);
-                Integer[] order = new Integer[bullets.size()];
-                for (int i = 0; i < order.length; i++) order[i] = i;
-                if (order.length > 1) {
-                    Arrays.sort(order, (a, b) -> Double.compare(
-                            bullets.get(b).getDamage() * Math.min(compSizes[b], maxScale),
-                            bullets.get(a).getDamage() * Math.min(compSizes[a], maxScale)));
+                Map<LivingEntity, List<Contact>> contacts = new LinkedHashMap<>();
+                for (int i = 0; i < bullets.size(); i++) {
+                    BulletEntity bullet = bullets.get(i);
+                    Vec3 end = bullet.position();
+                    Vec3 start = new Vec3(bullet.xOld, bullet.yOld, bullet.zOld);
+                    // Reject teleports, but retain the path of genuinely fast projectiles.
+                    if (start.lengthSqr() < 1e-6 || start.distanceToSqr(end) >
+                            Math.max(100, bullet.getDeltaMovement().lengthSqr() * 1.25)) start = end;
+                    collect(level, owner, bullet, start, end, Math.min(compSizes[i], maxScale), shockRadius, contacts);
                 }
-                for (int idx : order) {
-                    int linked = Math.min(compSizes[idx], maxScale);
-                    zapNearBulletPath(level, owner, bullets.get(idx), linked, shockRadius,
-                            dmgScale, interval, now, cooldowns, links, shocks);
+                for (var bullet : spent.getOrDefault(owner, List.of())) {
+                    Segment segment = impacts.get(bullet);
+                    collect(level, owner, bullet, segment.from, segment.to, 1, shockRadius, contacts);
                 }
+                double resonance = Resonance.bonus(owner);
+                contacts.forEach((target, hits) -> discharge(level, owner, target, hits, now, cooldowns,
+                        dmgScale, maxScale, resonance, links, shocks));
             }
 
             if (links.isEmpty() && shocks.isEmpty()) continue;
@@ -111,43 +172,65 @@ public final class HighVoltage {
         ACTIVE_SYNC.addAll(hadArcsThisTick);
     }
 
-    private record Edge(BulletEntity a, BulletEntity b, double distSqr) {}
+    record Edge(BulletEntity a, BulletEntity b, double distSqr) {}
+
+    private record Candidate(int i, int j, int minId, int maxId, long distanceKey, double distSqr) {}
+    private static final Comparator<Candidate> NEAREST = Comparator.comparingLong(Candidate::distanceKey)
+            .thenComparingInt(Candidate::minId).thenComparingInt(Candidate::maxId);
 
     public static List<Edge> buildChains(ServerLevel level, List<BulletEntity> bullets, double rangeSqr, int maxLinks) {
-        int n = bullets.size();
-        record Candidate(int i, int j, int minId, int maxId, double distSqr) {}
-        List<Candidate> candidates = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            BulletEntity bi = bullets.get(i);
-            Vec3 pi = bi.position();
-            int idI = bi.getId();
-            for (int j = i + 1; j < n; j++) {
-                BulletEntity bj = bullets.get(j);
-                double d2 = pi.distanceToSqr(bj.position());
-                if (d2 <= rangeSqr && d2 > 1e-4) {
-                    int idJ = bj.getId();
-                    if (idI <= idJ) {
-                        candidates.add(new Candidate(i, j, idI, idJ, d2));
-                    } else {
-                        candidates.add(new Candidate(j, i, idJ, idI, d2));
+        if (maxLinks <= 0 || bullets.size() < 2) return List.of();
+        BulletEntity[] sorted = bullets.toArray(BulletEntity[]::new);
+        Arrays.sort(sorted, Comparator.comparingDouble(BulletEntity::getX));
+        int[] degree = new int[sorted.length];
+        List<Edge> chosen = new ArrayList<>();
+        int batchSize = Math.max(32, maxLinks * 4);
+        Candidate cursor = null;
+        // Sorted batches preserve the original greedy order, even when walls block the nearest pairs.
+        while (chosen.size() < maxLinks) {
+            var nearest = new PriorityQueue<Candidate>(NEAREST.reversed());
+            double cutoff = rangeSqr;
+            for (int i = 0; i < sorted.length; i++) {
+                if (degree[i] >= 2) continue;
+                var a = sorted[i];
+                for (int j = i + 1; j < sorted.length; j++) {
+                    var b = sorted[j];
+                    double dx = b.getX() - a.getX();
+                    if (dx * dx > cutoff) break;
+                    if (degree[j] >= 2) continue;
+                    double d2 = a.position().distanceToSqr(b.position());
+                    if (d2 > cutoff || d2 <= 1e-4) continue;
+                    int lo = a.getId() < b.getId() ? i : j;
+                    int hi = lo == i ? j : i;
+                    var c = new Candidate(lo, hi, sorted[lo].getId(), sorted[hi].getId(), Math.round(d2 * 1000), d2);
+                    if (cursor != null && NEAREST.compare(c, cursor) <= 0) continue;
+                    if (nearest.size() == batchSize) {
+                        if (NEAREST.compare(c, nearest.element()) >= 0) continue;
+                        nearest.remove();
+                    }
+                    nearest.add(c);
+                    if (nearest.size() == batchSize) {
+                        // Keep the entire rounding bucket so equal distances still break ties by entity ID.
+                        cutoff = Math.min(rangeSqr, (nearest.element().distanceKey + 1) / 1000.0);
                     }
                 }
             }
-        }
-        candidates.sort(Comparator.comparingLong((Candidate c) -> Math.round(c.distSqr * 1000.0D))
-                .thenComparingInt(Candidate::minId)
-                .thenComparingInt(Candidate::maxId));
-        int[] degree = new int[n];
-        List<Edge> chosen = new ArrayList<>();
-        for (Candidate c : candidates) {
-            if (chosen.size() >= maxLinks) break;
-            if (degree[c.i] >= 2 || degree[c.j] >= 2) continue;
-            BulletEntity a = bullets.get(c.i);
-            BulletEntity b = bullets.get(c.j);
-            if (!clearSight(level, a, b)) continue;
-            degree[c.i]++;
-            degree[c.j]++;
-            chosen.add(new Edge(a, b, c.distSqr));
+            var batch = nearest.toArray(Candidate[]::new);
+            Arrays.sort(batch, NEAREST);
+            for (var c : batch) {
+                if (degree[c.i] >= 2 || degree[c.j] >= 2) continue;
+                var a = sorted[c.i];
+                var b = sorted[c.j];
+                if (!clearSight(level, a, b)) continue;
+                degree[c.i]++;
+                degree[c.j]++;
+                chosen.add(new Edge(a, b, c.distSqr));
+                if (chosen.size() == maxLinks) return chosen;
+            }
+            if (batch.length < batchSize) break;
+            cursor = batch[batch.length - 1];
+            // Limit memory even when most pairs are obstructed.
+            batchSize = Math.min(4096, batchSize * 2);
         }
         return chosen;
     }
@@ -205,46 +288,83 @@ public final class HighVoltage {
         return a.add(ab.scale(t));
     }
 
-    private static void zapNearBulletPath(ServerLevel level, Player owner, BulletEntity bullet, int linkedBullets,
-                                          double shockRadius, double dmgScale, int interval, long now,
-                                          Map<Integer, Long> cooldowns, List<ArcPacket.Link> links,
-                                          List<ArcPacket.Shock> shocks) {
-        Vec3 p1 = bullet.position();
-        Vec3 p0 = new Vec3(bullet.xOld, bullet.yOld, bullet.zOld);
-        if (p0.lengthSqr() < 1e-6 || p0.distanceToSqr(p1) > 100.0) {
-            p0 = p1;
+    private record Contact(BulletEntity bullet, Vec3 point, int linked) {
+        double pulseDamage() {
+            // Lingering fields get faster with density, so do not reapply the full volley.
+            return bullet.getDamage() * (0.5 + 0.125 * (linked - 1));
         }
-        AABB search = new AABB(p0, p1).inflate(shockRadius + 0.5D);
-        float damage = (float) (bullet.getDamage() * dmgScale * linkedBullets);
-        if (damage <= 0) return;
+    }
 
+    static int pulseInterval(int base, int linked, double resonance) {
+        // Default 8/7/6/5/4 ticks. Larger custom networks cannot go below half the base.
+        int ticks = (int) Math.round(base * (1 - Math.min(4, linked - 1) / 8.0));
+        return Resonance.shorter(Math.max(1, ticks), resonance);
+    }
+
+    private static void collect(ServerLevel level, Player owner, BulletEntity bullet, Vec3 from, Vec3 to,
+                                int linked, double radius, Map<LivingEntity, List<Contact>> contacts) {
+        if (!(bullet.getDamage() > 0) || !Double.isFinite(bullet.getDamage())) return;
+        AABB search = new AABB(from, to).inflate(radius + 0.5);
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, search, e -> canShock(owner, e))) {
-            AABB inflated = target.getBoundingBox().inflate(shockRadius);
-            if (!inflated.contains(p0) && inflated.clip(p0, p1).isEmpty()) continue;
-
+            AABB inflated = target.getBoundingBox().inflate(radius);
+            if (!inflated.contains(from) && inflated.clip(from, to).isEmpty()) continue;
             Vec3 mid = target.getBoundingBox().getCenter();
-            Vec3 nearest = closestPointOnSegment(mid, p0, p1);
-            if (level.clip(new ClipContext(nearest, mid,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, bullet)).getType() != HitResult.Type.MISS) {
-                continue;
-            }
-            Long last = cooldowns.get(target.getId());
-            if (last != null && now - last < interval) continue;
-            cooldowns.put(target.getId(), now);
+            Vec3 nearest = closestPointOnSegment(mid, from, to);
+            if (level.clip(new ClipContext(nearest, mid, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, bullet))
+                    .getType() != HitResult.Type.MISS) continue;
+            contacts.computeIfAbsent(target, ignored -> new ArrayList<>()).add(new Contact(bullet, nearest, linked));
+        }
+    }
 
-            Vec3 prevMotion = target.getDeltaMovement();
-            int prevInvuln = target.invulnerableTime;
-            if (prevInvuln > 0 && !HELLS_BELL.get().isEquippedBy(owner)) target.invulnerableTime = 0;
-            boolean hurt = target.hurt(level.damageSources().indirectMagic(bullet, owner), damage);
-            if (hurt) {
-                target.setDeltaMovement(prevMotion);
-                shocks.add(new ArcPacket.Shock(target.getId(), mid));
-                links.add(new ArcPacket.Link(bullet.getId(), target.getId(), nearest, mid));
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, mid.x, mid.y, mid.z, 4, 0.15, 0.2, 0.15, 0.08);
-            } else {
-                target.invulnerableTime = prevInvuln;
+    private static void discharge(ServerLevel level, Player owner, LivingEntity target, List<Contact> hits,
+                                  long now, Map<Integer, Long> cooldowns, double scale, int cap, double resonance,
+                                  List<ArcPacket.Link> links, List<ArcPacket.Shock> shocks) {
+        int id = target.getId();
+        Long last = cooldowns.get(id);
+        if (!target.isAlive() || last != null && last == now) return;
+
+        // A new round contributes once per victim, even during a field's cooldown. Merge a volley
+        // into one hit and sum real pellet damage instead of multiplying the strongest by its peers.
+        hits.sort(Comparator.comparingDouble((Contact hit) -> hit.bullet.getDamage()).reversed());
+        Contact source = null;
+        double damage = 0;
+        int count = 0;
+        for (Contact hit : hits) {
+            if (DISCHARGED.getOrDefault(hit.bullet, Set.of()).contains(id)) continue;
+            if (source == null) source = hit;
+            damage += hit.bullet.getDamage();
+            if (++count == cap) break;
+        }
+        if (source == null) {
+            for (Contact hit : hits) {
+                if (last != null && now - last < pulseInterval(arcInterval.count(), hit.linked, resonance)) continue;
+                if (hit.pulseDamage() > damage) {
+                    source = hit;
+                    damage = hit.pulseDamage();
+                }
             }
         }
+        if (source == null) return;
+        Vec3 motion = target.getDeltaMovement();
+        int immune = target.invulnerableTime;
+        boolean hurt;
+        try {
+            if (immune > 0) target.invulnerableTime = 0;
+            hurt = target.hurt(level.damageSources().indirectMagic(source.bullet, owner), (float) (damage * scale));
+        } finally {
+            target.invulnerableTime = immune;
+        }
+        if (!hurt) return;
+        target.setDeltaMovement(motion);
+        cooldowns.put(id, now);
+        // Mark even the over-cap pellets so they cannot trickle out as fresh volleys next tick.
+        for (Contact hit : hits) {
+            if (!hit.bullet.isRemoved()) DISCHARGED.computeIfAbsent(hit.bullet, ignored -> new HashSet<>()).add(id);
+        }
+        Vec3 mid = target.getBoundingBox().getCenter();
+        shocks.add(new ArcPacket.Shock(id, mid));
+        links.add(new ArcPacket.Link(source.bullet.getId(), id, source.point, mid));
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, mid.x, mid.y, mid.z, 4, 0.15, 0.2, 0.15, 0.08);
     }
 
     private static boolean canShock(Player owner, LivingEntity target) {

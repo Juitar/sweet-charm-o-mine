@@ -31,11 +31,7 @@ public record BandPacket(long start, int seed, int stage, long next, int spacing
         b.writeEnum(backing.current()); b.writeEnum(backing.next());
         if (backing.current() != backing.next()) b.writeLong(backing.at());
         b.writeBoolean(duet != null);
-        if (duet != null) {
-            b.writeVarInt((int) (duet.mainSlot() - next)); b.writeVarInt(duet.mainDelay());
-            b.writeVarInt((int) (duet.offSlot() - next)); b.writeVarInt(duet.offDelay());
-            b.writeVarLong(duet.mainReady()); b.writeVarLong(duet.offReady());
-        } else b.writeVarLong(readyAt);
+        b.writeVarLong(readyAt);
         b.writeVarInt(correction);
     }
     public static BandPacket decode(FriendlyByteBuf b) {
@@ -53,11 +49,11 @@ public record BandPacket(long start, int seed, int stage, long next, int spacing
         boolean good = b.readBoolean();
         int spin = b.readUnsignedByte();
         var backing = decodeBacking(b);
-        var duet = b.readBoolean() ? new Duet(next + b.readVarInt(), b.readVarInt(), next + b.readVarInt(),
-                b.readVarInt(), b.readVarLong(), b.readVarLong()) : null;
+        boolean paired = b.readBoolean();
+        long ready = b.readVarLong();
         return new BandPacket(start, seed, stage, next, spacing, window, mode, technique, charge, required, debt,
-                original, riff, cooldown, cooldownTicks, grade, good, spin, backing, duet,
-                duet == null ? b.readVarLong() : duet.ready(), b.readVarInt());
+                original, riff, cooldown, cooldownTicks, grade, good, spin, backing,
+                paired ? new Duet(next, spacing, ready) : null, ready, b.readVarInt());
     }
     private static SongChange decodeBacking(FriendlyByteBuf b) {
         Song current = b.readEnum(Song.class), next = b.readEnum(Song.class);

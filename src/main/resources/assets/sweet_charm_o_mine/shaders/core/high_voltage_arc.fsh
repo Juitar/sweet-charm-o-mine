@@ -1,6 +1,5 @@
 #version 150
 
-uniform vec4 ColorModulator;
 uniform float FogStart;
 uniform float FogEnd;
 uniform float GameTime;
@@ -49,7 +48,7 @@ void main() {
         if (dist <= coreW) {
             rgb = whiteHot;
             energy = surge > 0.5 ? 1.32 : 1.24;
-            opacity = 0.62;
+            opacity = 0.91;
         } else if (dist <= sheathW) {
             rgb = mix(vertexColor.rgb, whiteHot, 0.22);
             energy = surge > 0.5 ? 1.18 : 1.10;
@@ -157,7 +156,7 @@ void main() {
         if (row == 1.0) {
             rgb = mix(vertexColor.rgb, whiteHot, 0.68);
             energy = 1.28;
-            opacity = 0.68;
+            opacity = 0.9;
         } else if (spark > 0.5) {
             rgb = row == 0.0 ? mix(rimDark, vertexColor.rgb, 0.45) : vertexColor.rgb;
             energy = row == 0.0 ? 0.94 : 1.12;
@@ -170,5 +169,5 @@ void main() {
     float fogFactor = clamp((FogEnd - vertexDistance) / max(0.001, FogEnd - FogStart), 0.0, 1.0);
     float outA = opacity * vertexColor.a * fogFactor;
     if (outA <= 0.004) discard;
-    fragColor = vec4(rgb * energy * outA, outA) * ColorModulator;
+    fragColor = vec4(rgb * energy * outA, outA);
 }

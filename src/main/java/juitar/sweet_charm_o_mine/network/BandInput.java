@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 
 /** Only rising edges, never an asserted hit, damage, equipment state or client timestamp. */
 public record BandInput(Action action, int forward, int left) {
-    public enum Action { PRESS, BEND, DASH, OFF_PRESS }
+    public enum Action { PRESS, BEND, DASH }
 
     public void encode(FriendlyByteBuf out) {
         out.writeEnum(action);

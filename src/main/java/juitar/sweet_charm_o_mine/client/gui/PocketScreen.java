@@ -1,6 +1,7 @@
 package juitar.sweet_charm_o_mine.client.gui;
 
 import juitar.sweet_charm_o_mine.SweetCharm;
+import juitar.sweet_charm_o_mine.client.ClientConfig;
 import juitar.sweet_charm_o_mine.items.PocketContainer;
 import juitar.sweet_charm_o_mine.items.PocketType;
 import juitar.sweet_charm_o_mine.network.SwitchPocketPacket;
@@ -13,6 +14,8 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.Locale;
 
@@ -22,10 +25,13 @@ public class PocketScreen extends AbstractContainerScreen<PocketContainer> {
     private final ResourceLocation halfOpen;
     private final ResourceLocation open;
     private final long openedAt = Util.getMillis();
+    private final AmmoCraftingSidebar crafting;
+    private final ItemStack bench = new ItemStack(Items.CRAFTING_TABLE);
 
     public PocketScreen(PocketContainer container, Inventory playerInventory, Component title) {
         super(container, playerInventory, title);
         var type = container.getPocketType();
+        crafting = type.canCraftAmmo() ? new AmmoCraftingSidebar(container) : null;
         String metal = type.name().toLowerCase(Locale.ROOT);
         background = SweetCharm.resource("textures/gui/" + metal + "_pocket.png");
         String icon = "textures/item/bullet_pocket_" + metal;
@@ -38,7 +44,9 @@ public class PocketScreen extends AbstractContainerScreen<PocketContainer> {
 
     @Override
     protected void init() {
+        imageWidth = expanded() ? 180 + AmmoCraftingSidebar.WIDTH : 176;
         super.init();
+        if (crafting != null) crafting.init(leftPos + 180, topPos, imageHeight);
         if (menu.hasSwitcher()) {
             int u = menu.getPocketType() == PocketType.NETHERITE ? 28 : 0;
             addRenderableWidget(new SwitchButton(leftPos + 137, topPos + 4, -1, u));
@@ -48,7 +56,9 @@ public class PocketScreen extends AbstractContainerScreen<PocketContainer> {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.blit(background, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+        graphics.blit(background, leftPos, topPos, 0, 0, 176, imageHeight);
+        if (expanded()) crafting.draw(graphics, mouseX, mouseY);
+        else if (crafting != null) graphics.renderItem(bench, toggleX(), topPos + 2);
         ResourceLocation icon = Util.getMillis() - openedAt < 125L ? halfOpen : open;
         graphics.blit(icon, leftPos + 7, topPos + 2, 0, 0, 16, 16, 16, 16);
     }
@@ -58,11 +68,64 @@ public class PocketScreen extends AbstractContainerScreen<PocketContainer> {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        if (expanded()) crafting.tooltip(graphics, mouseX, mouseY);
+        else if (onToggle(mouseX, mouseY)) graphics.renderTooltip(font, Component.translatable("screen.sweet_charm_o_mine.craft.title"), mouseX, mouseY);
+    }
+
+    private boolean expanded() {
+        return crafting != null && ClientConfig.getConfigData().ammoCraftingOpen;
+    }
+
+    private int toggleX() {
+        return leftPos + (menu.hasSwitcher() ? 117 : 152);
+    }
+
+    private boolean onToggle(double x, double y) {
+        return crafting != null && !expanded() && x >= toggleX() && x < toggleX() + 16 && y >= topPos + 2 && y < topPos + 18;
+    }
+
+    public void reloadRecipes() {
+        if (crafting != null) crafting.reload();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (expanded()) crafting.update();
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        if (button == 0 && (onToggle(x, y) || expanded() && crafting.onCollapse(x, y))) {
+            ClientConfig.getConfigData().ammoCraftingOpen = !expanded();
+            ClientConfig.save();
+            rebuildWidgets();
+            return true;
+        }
+        if (expanded() && crafting.click(x, y, button)) return true;
+        return super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double delta) {
+        return expanded() && crafting.scroll(x, y, delta) || super.mouseScrolled(x, y, delta);
+    }
+
+    @Override
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        return expanded() && crafting.drag(y) || super.mouseDragged(x, y, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double x, double y, int button) {
+        if (crafting != null) crafting.release();
+        return super.mouseReleased(x, y, button);
     }
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         int available = menu.hasSwitcher() ? 108 : 142;
+        if (crafting != null && !expanded()) available -= 20;
         float scale = Math.max(0.8F, Math.min(1F, available / (float) Math.max(1, font.width(title))));
         var label = Language.getInstance().getVisualOrder(font.substrByWidth(title, (int) Math.ceil(available / scale)));
         graphics.pose().pushPose();

@@ -28,6 +28,25 @@ public class CurioItem extends Item implements ICurioItem {
                 .map(inventory -> inventory.isEquipped(this)).orElse(false);
     }
 
+    /** Curios renders a cosmetic in preference to the normal slot, even when the latter is hidden. */
+    public boolean isVisibleOn(LivingEntity wearer) {
+        if (wearer.isInvisible()) return false;
+        return CuriosApi.getCuriosInventory(wearer).map(inventory -> {
+            for (var handler : inventory.getCurios().values()) {
+                var renders = handler.getRenders();
+                for (int i = 0; i < handler.getSlots(); i++) {
+                    ItemStack shown = handler.getCosmeticStacks().getStackInSlot(i);
+                    if (shown.isEmpty()) {
+                        if (i >= renders.size() || !renders.get(i)) continue;
+                        shown = handler.getStacks().getStackInSlot(i);
+                    }
+                    if (shown.is(this)) return true;
+                }
+            }
+            return false;
+        }).orElse(false);
+    }
+
     @NotNull
     @Override
     public ICurio.SoundInfo getEquipSound(SlotContext slotContext, ItemStack stack) {
@@ -36,8 +55,21 @@ public class CurioItem extends Item implements ICurioItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        String key = "tooltip.sweet_charm_o_mine." + getTooltipItemName() + ".desc";
-        tooltip.add(Component.translatable(key).withStyle(ChatFormatting.GRAY));
+        String name = getTooltipItemName();
+        String key = "tooltip.sweet_charm_o_mine." + name;
+        if (effectDisabled()) {
+            tooltip.add(Component.translatable(key + ".disabled").withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        tooltip.add(Component.translatable(key + ".desc", descriptionArgs(name)).withStyle(ChatFormatting.GRAY));
+    }
+
+    protected Object[] descriptionArgs(String name) {
+        return new Object[0];
+    }
+
+    protected boolean effectDisabled() {
+        return false;
     }
 
     protected String getTooltipItemName() {

@@ -29,6 +29,14 @@ public enum PocketType {
         return this.fireProof;
     }
 
+    public boolean autoCollects() {
+        return this == GOLD || this == DIAMOND || this == NETHERITE;
+    }
+
+    public boolean canCraftAmmo() {
+        return this == DIAMOND || this == NETHERITE;
+    }
+
     public int getRows() {
         return defaultRows;
     }

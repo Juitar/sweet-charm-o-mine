@@ -13,6 +13,12 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = SweetCharm.MODID, value = Dist.CLIENT)
 public class ClientEvents {
+    @SubscribeEvent
+    public static void recipesUpdated(net.minecraftforge.client.event.RecipesUpdatedEvent event) {
+        if (net.minecraft.client.Minecraft.getInstance().screen instanceof juitar.sweet_charm_o_mine.client.gui.PocketScreen screen) {
+            screen.reloadRecipes();
+        }
+    }
     
     /**
      * 玩家断开连接时保存配置

@@ -21,9 +21,10 @@ import org.joml.Vector3f;
 
 import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.*;
 
-/** Gear-specific bonuses leave base projectile stats and global attributes alone. */
+/** Gear-specific bonuses for the tuning fork. */
 @Mod.EventBusSubscriber(modid = SweetCharm.MODID)
 public final class Resonance {
+    public static final int PIERCE_BONUS_PERCENT = 10;
     private static final DustParticleOptions GLINT = new DustParticleOptions(new Vector3f(.47F, .96F, 1F), .75F);
 
     private Resonance() {}

@@ -6,10 +6,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import juitar.sweet_charm_o_mine.SweetCharm;
-import juitar.sweet_charm_o_mine.combat.Orbit;
 import juitar.sweet_charm_o_mine.config.CombatConfig;
 import juitar.sweet_charm_o_mine.network.ArcPacket;
 import juitar.sweet_charm_o_mine.registry.SweetCharmItems;
+import lykrast.gunswithoutroses.entity.BulletEntity;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
@@ -51,7 +51,7 @@ public final class HighVoltageRenderer {
 
     private static final long START_NANOS = System.nanoTime();
     private static final double SNAP_LERP_SEC = 0.050;
-    private static final double FADE_IN_SEC = 0.035;
+    private static final double FADE_IN_SEC = 0.020;
     private static final double FADE_OUT_SEC = 0.095;
     private static final double SAFETY_EXPIRE_SEC = 0.250;
     private static final double SHOCK_RING_SEC = 0.220;
@@ -103,6 +103,7 @@ public final class HighVoltageRenderer {
         final int entityA;
         final int entityB;
         final long seed;
+        final boolean impact;
         final long bornNanos;
         long lastPacketNanos;
         long removedNanos;
@@ -114,7 +115,8 @@ public final class HighVoltageRenderer {
         Vec3 lastResolvedA;
         Vec3 lastResolvedB;
 
-        TrackedArc(ArcPacket.Link link, long nowNanos) {
+        TrackedArc(ArcPacket.Link link, long nowNanos, boolean impact) {
+            this.impact = impact;
             this.entityA = link.entityA();
             this.entityB = link.entityB();
             this.seed = pairKey(entityA, entityB) * 0x9E3779B97F4A7C15L;
@@ -180,8 +182,10 @@ public final class HighVoltageRenderer {
         long nowNanos = System.nanoTime();
         Vec3 listener = mc.gameRenderer.getMainCamera().getPosition();
 
+        Set<Integer> targets = packet.shocks().isEmpty() ? Set.of() : new HashSet<>();
         if (!packet.shocks().isEmpty()) {
             for (ArcPacket.Shock shock : packet.shocks()) {
+                targets.add(shock.targetId());
                 HighVoltageAudio.discharge(listener, shock.pos(), true);
                 if (SHOCK_BURSTS.size() >= 48) SHOCK_BURSTS.remove(0);
                 SHOCK_BURSTS.add(new ShockBurst(shock, nowNanos));
@@ -209,9 +213,7 @@ public final class HighVoltageRenderer {
             TrackedArc arc = arcs.get(key);
             if (arc == null || arc.fadingOut) {
                 HighVoltageAudio.discharge(listener, HighVoltageAudio.closestPoint(listener, link.posA(), link.posB()), false);
-            }
-            if (arc == null) {
-                arcs.put(key, new TrackedArc(link, nowNanos));
+                arcs.put(key, new TrackedArc(link, nowNanos, targets.contains(link.entityB())));
             } else {
                 arc.update(link, nowNanos);
             }
@@ -280,8 +282,10 @@ public final class HighVoltageRenderer {
         Frustum frustum = event.getFrustum();
         ParticleStatus particles = mc.options.particles().get();
 
-        // AFTER_WEATHER already carries camera rotation in RenderSystem's ModelViewMat.
-        // Always submit vertices in camera-relative world space using an identity matrix.
+        // The weather pass can inherit a different global model-view or projection in modded
+        // renderers. Supply the level's own camera transform once, without changing shared state.
+        arcShader.safeGetUniform("ArcView").set(event.getPoseStack().last().pose());
+        arcShader.safeGetUniform("ArcProjection").set(event.getProjectionMatrix());
         Matrix4f pose = new Matrix4f();
 
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -314,11 +318,13 @@ public final class HighVoltageRenderer {
                     alpha = (float) (1.0 - fadeAge / FADE_OUT_SEC);
                 } else {
                     double age = (nowNanos - arc.bornNanos) * 1e-9;
-                    alpha = (float) Mth.clamp(age / FADE_IN_SEC, 0.0, 1.0);
+                    alpha = arc.impact ? 1F : (float) Mth.clamp(age / FADE_IN_SEC, 0.0, 1.0);
                 }
 
                 double snapT = Mth.clamp(sincePacket / SNAP_LERP_SEC, 0.0, 1.0);
-                Vec3 worldA = resolveEndpoint(level, arc.entityA, arc.prevSnapA, arc.snapA, arc.lastResolvedA,
+                // A path hit starts at the closest point when it fired. Chasing the projectile
+                // here would stretch the flash several blocks beyond the victim in one frame.
+                Vec3 worldA = arc.impact ? arc.snapA : resolveEndpoint(level, arc.entityA, arc.prevSnapA, arc.snapA, arc.lastResolvedA,
                         snapT, partialTick, arc.fadingOut);
                 Vec3 worldB = resolveEndpoint(level, arc.entityB, arc.prevSnapB, arc.snapB, arc.lastResolvedB,
                         snapT, partialTick, arc.fadingOut);
@@ -340,7 +346,7 @@ public final class HighVoltageRenderer {
 
                 // Layer 1: primary stepped pixel bolt
                 emitBoltRibbon(consumer, pose, relA, relB, len, timeSec, arc.seed,
-                        0.28 * nearScale, 0.22, COLOR_BOLT, alpha, MAT_BOLT, 0.0);
+                        (arc.impact ? 0.35 : 0.28) * nearScale, 0.22, COLOR_BOLT, alpha, MAT_BOLT, 0.0);
 
                 // Layer 2: secondary out-of-phase crackle tendril
                 boolean drawTendril = particles == ParticleStatus.ALL
@@ -399,6 +405,17 @@ public final class HighVoltageRenderer {
                     burst.seed + timeSec * 1.6, COLOR_SHOCK, ringAlpha);
 
             if (age < SHOCK_STAR_SEC) {
+                // A center flash can be entirely inside the mob. Trace the visible sides as well.
+                double reach = target == null ? 0.48 : Mth.clamp(target.getBbWidth() * .65, .45, 1.5);
+                Vec3 lateral = new Vec3(camera.getLeftVector()).scale(reach * nearScale);
+                double height = Math.min(0.72, reach) * nearScale;
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    Vec3 side = relCenter.add(lateral.scale(sign));
+                    Vec3 top = side.add(0, height, 0);
+                    Vec3 bottom = side.add(0, -height, 0);
+                    emitBoltRibbon(consumer, pose, top, bottom, 2 * height, timeSec,
+                            burst.targetId * 31L + sign, .19 * nearScale, .48, COLOR_BOLT, ringAlpha, MAT_BOLT, sign);
+                }
                 float starT = (float) (age / SHOCK_STAR_SEC);
                 float starAlpha = 1.0F - starT;
                 double starHalf = (0.34 + 0.22 * starT) * nearScale;
@@ -416,14 +433,13 @@ public final class HighVoltageRenderer {
         if (!fadingOut) {
             Entity entity = level.getEntity(entityId);
             if (entity != null && !entity.isRemoved() && entity.isAlive()) {
-                if (entity instanceof Orbit orbit && orbit.sweetCharm$slot() >= 0
-                        && level.getEntity(orbit.sweetCharm$haloOwnerId()) instanceof Player owner) {
-                    return interpolated(owner, partialTick)
-                            .add(0, owner.getBbHeight() * 0.5, 0)
-                            .add(Orbit.offset(level.getGameTime() - 1L, orbit.sweetCharm$slot(), partialTick))
-                            .add(0, orbit.sweetCharm$renderHeight(partialTick) + entity.getBbHeight() * 0.5, 0);
+                Vec3 origin = interpolated(entity, partialTick);
+                if (entity instanceof BulletEntity bullet) {
+                    // Includes OrbitRenderMixin and any offset applied by the active projectile renderer.
+                    var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(bullet);
+                    origin = origin.add(renderer.getRenderOffset(bullet, partialTick));
                 }
-                return interpolated(entity, partialTick).add(0, entity.getBbHeight() * 0.5, 0);
+                return origin.add(0, entity.getBbHeight() * 0.5, 0);
             }
             return prevSnap.lerp(snap, snapT);
         }

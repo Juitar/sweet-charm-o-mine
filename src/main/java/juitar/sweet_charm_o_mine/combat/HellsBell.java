@@ -2,7 +2,6 @@ package juitar.sweet_charm_o_mine.combat;
 
 import juitar.sweet_charm_o_mine.SweetCharm;
 import juitar.sweet_charm_o_mine.config.CombatConfig;
-import juitar.sweet_charm_o_mine.events.DamageEvents;
 import juitar.sweet_charm_o_mine.network.BellPacket;
 import juitar.sweet_charm_o_mine.network.SweetCharmNetwork;
 import net.minecraft.core.registries.Registries;
@@ -16,7 +15,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.living.LivingEvent;
@@ -42,19 +40,19 @@ public final class HellsBell {
 
     private HellsBell() {}
 
-    /** Accept the weapon hit before Forge dispatches an attack or vanilla starts hurt time. */
-    public static boolean collect(LivingEntity target, DamageSource source, float amount) {
+    public interface Settlement {
+        void sweetCharm$settleBell(DamageSource source, float amount);
+    }
+
+    /** Only the health write is deferred. Forge and the victim have already resolved this hit. */
+    public static void applyHealth(LivingEntity target, DamageSource source, float remaining) {
+        float amount = target.getHealth() - remaining;
         if (!(source.getEntity() instanceof ServerPlayer owner) || owner == target || !target.isAlive()
                 || !(amount > 0) || !Float.isFinite(amount) || source.is(TOLL) || source.is(Arpeggio.DEFERRED)
-                || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !HELLS_BELL.get().isEquippedBy(owner)) return false;
-        if (target.isInvulnerableTo(source) || target.isSpectator()
-                || (target instanceof Player player && player.getAbilities().invulnerable)
-                || (source.is(DamageTypeTags.IS_FIRE) && target.hasEffect(MobEffects.FIRE_RESISTANCE))
-                || target.isDamageSourceBlocked(source)) return false;
-
-        amount = DamageEvents.outgoing(owner, target, source, amount);
-        amount = MeleeRhythm.scaleHit(source, target, amount);
-        if (!(amount > 0) || !Float.isFinite(amount)) return false;
+                || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !HELLS_BELL.get().isEquippedBy(owner)) {
+            target.setHealth(remaining);
+            return;
+        }
 
         long now = target.level().getGameTime();
         var data = target.getPersistentData();
@@ -63,7 +61,8 @@ public final class HellsBell {
         for (int i = 0; i < pending.size(); i++) {
             var entry = pending.getCompound(i);
             // A hit on the boundary may arrive before the victim's tick has paid the old window.
-            if (entry.getLong("Due") > now && owner.getUUID().equals(entry.getUUID("Owner"))) {
+            if (entry.getBoolean("Final") && entry.getLong("Due") > now
+                    && owner.getUUID().equals(entry.getUUID("Owner"))) {
                 window = entry;
                 break;
             }
@@ -71,6 +70,7 @@ public final class HellsBell {
         if (window == null) {
             window = new CompoundTag();
             window.putUUID("Owner", owner.getUUID());
+            window.putBoolean("Final", true);
             int duration = CombatConfig.bellDelay.count();
             // Lock both bonuses on the first hit, including across a gear swap or a chunk reload.
             if (Resonance.bonus(owner) > 0) {
@@ -85,9 +85,6 @@ public final class HellsBell {
         window.putDouble("Amount", window.getDouble("Amount") + amount);
         // Coalesce a whole shotgun volley into one visual update at the target's next tick.
         window.putBoolean("Changed", true);
-        // Reserve the window before a pick or another accessory can produce a nested hit.
-        DamageEvents.projectileHit(source, target, amount);
-        return true;
     }
 
     @SubscribeEvent
@@ -119,17 +116,22 @@ public final class HellsBell {
             var owner = level.getServer().getPlayerList().getPlayer(entry.getUUID("Owner"));
             double multiplier = entry.getBoolean("Resonant") ? FORK_DAMAGE : 1;
             float total = (float) Math.min(entry.getDouble("Amount") * multiplier, Float.MAX_VALUE);
-            if (total > 0) toll(level, target, owner, total, due);
+            if (total > 0) toll(level, target, owner, total, due, entry.getBoolean("Final"));
         }
         if (pending.isEmpty() || !target.isAlive()) data.remove(KEY);
     }
 
-    private static void toll(ServerLevel level, LivingEntity target, ServerPlayer owner, float amount, long due) {
+    private static void toll(ServerLevel level, LivingEntity target, ServerPlayer owner, float amount, long due, boolean resolved) {
         var type = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(TOLL);
         // Keep kill credit without pretending the player swung again or a projectile hit twice.
         var source = new DamageSource(type, null, owner);
-        // This is the only real attack. Its damage source excludes it from collection.
-        if (!target.hurt(source, amount)) return;
+        if (resolved) {
+            if (target.isSpectator() || target instanceof Player player && player.getAbilities().invulnerable) return;
+            ((Settlement) target).sweetCharm$settleBell(source, amount);
+        } else if (!target.hurt(source, amount)) {
+            // Only pre-upgrade saves contain raw damage that still needs mitigation.
+            return;
+        }
         long now = level.getGameTime();
         if (owner != null) {
             // A sound can be shared by nearby tolls, but each target needs its own impact.

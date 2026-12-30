@@ -66,6 +66,8 @@ public class ClientConfig {
         public int zoomMode = DEFAULT_ZOOM_MODE.getId(); // OFF = 0, ZOOM_4X = 1, ZOOM_8X = 2
         public String ammoOverlayPosition = "right_lower";
         public float ammoOverlayScale = 1.0f;
+        public java.util.Set<String> favoriteAmmoRecipes = new java.util.HashSet<>();
+        public boolean ammoCraftingOpen = true;
         public boolean watchHud = true;
         public boolean reserveHud = true;
         public boolean watchBell = true;
@@ -187,6 +189,7 @@ public class ClientConfig {
     }
 
     private static void normalizeConfig() {
+        if (configData.favoriteAmmoRecipes == null) configData.favoriteAmmoRecipes = new java.util.HashSet<>();
         // Legacy bandHud controlled both the Pick and the rhythm row. Migrate once, before editing either.
         if (configData.beatHudMode == null) configData.beatHudMode = configData.pickHud ? BeatHudMode.BOTH : BeatHudMode.OFF;
         if (configData.chord == null) configData.chord = Backline.Chord.AUTO;

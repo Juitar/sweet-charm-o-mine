@@ -34,6 +34,8 @@ public class OpenPocketPacket {
     }
 
     public static void openPocket(ServerPlayer player, ItemStack pocketStack) {
+        if (!player.isAlive() || player.isSpectator() || !(pocketStack.getItem() instanceof PocketItem)) return;
+        if (player.isUsingItem()) player.stopUsingItem();
         boolean hasSwitcher = BulletManager.getManageablePocketCount(player, pocketStack) > 1;
         NetworkHooks.openScreen(player, new SimpleMenuProvider(
                 (windowId, playerInventory, p) -> new PocketContainer(windowId, playerInventory, pocketStack, hasSwitcher),

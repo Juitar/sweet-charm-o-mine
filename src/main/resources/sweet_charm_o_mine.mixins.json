@@ -6,9 +6,12 @@
   "refmap": "sweet_charm_o_mine.mixins.refmap.json",
   "mixins": [
     "BellHitMixin",
+    "BellPlayerMixin",
     "GunItemMixin",
     "GrooveUseMixin",
     "SkullcrusherAmmoMixin",
+    "SkullcrusherPowerShotMixin",
+    "ObsidianLauncherMixin",
     "SoloThreatMixin",
     "GatlingItemMixin",
     "BurstGunItemMixin",
@@ -21,6 +24,7 @@
     "PiercingBulletMixin"
   ],
   "client": [
+    "CowboyHatArmorMixin",
     "BellDamageColorMixin",
     "ArpeggioHeartsMixin",
     "StackedHeartBlitMixin",

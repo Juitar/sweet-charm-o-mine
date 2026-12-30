@@ -1,6 +1,7 @@
 package juitar.sweet_charm_o_mine.network;
 
 import juitar.sweet_charm_o_mine.SweetCharm;
+import io.netty.handler.codec.DecoderException;
 import juitar.sweet_charm_o_mine.config.CombatConfig;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,14 +38,19 @@ public record CombatSettingsPacket(double[] values, List<List<String>> lists, bo
         double[] settings = new double[CombatConfig.ALL.size()];
         for (int i = 0; i < settings.length; i++) settings[i] = buffer.readDouble();
         int listCount = buffer.readVarInt();
+        if (listCount != CombatConfig.ALL_LISTS.size()) throw new DecoderException("Unexpected setting list count");
         List<List<String>> decodedLists = new ArrayList<>(listCount);
         for (int i = 0; i < listCount; i++) {
             int size = buffer.readVarInt();
+            if (size < 0 || size > buffer.readableBytes()) throw new DecoderException("Invalid setting list length");
             List<String> entries = new ArrayList<>(size);
             for (int j = 0; j < size; j++) entries.add(buffer.readUtf());
             decodedLists.add(List.copyOf(entries));
         }
         int boolCount = buffer.readVarInt();
+        if (boolCount != CombatConfig.ALL_BOOLS.size() || boolCount > buffer.readableBytes()) {
+            throw new DecoderException("Unexpected setting flag count");
+        }
         boolean[] decodedBools = new boolean[boolCount];
         for (int i = 0; i < boolCount; i++) decodedBools[i] = buffer.readBoolean();
         return new CombatSettingsPacket(settings, List.copyOf(decodedLists), decodedBools);

@@ -75,8 +75,7 @@ public final class Groove {
     public boolean accent() { return level == MAX_LEVEL && Math.floorMod(next - start, BAR) == 0; }
     public Duet duet() { return duet; }
     public boolean inTime(long tick) {
-        return (readyAt() == 0 || tick >= readyAt()) && Math.abs(next() - tick) <= window
-                && (duet == null || !duet.expired(tick, window));
+        return (readyAt() == 0 || tick >= readyAt()) && Math.abs(next() - tick) <= window;
     }
     public boolean nearBeat(long tick) {
         return tick >= start - beatWindow && Math.floorMod(tick - start + beatWindow, BEAT) <= 2 * beatWindow;
@@ -121,10 +120,7 @@ public final class Groove {
         releaseGuard();
         readyAt = 0;
         recoveryLead = 0;
-        if (duet != null) {
-            duet = new Duet(duet.mainSlot(), duet.mainDelay(), duet.offSlot(), duet.offDelay(), 0, 0);
-            next = duet.scoreTick();
-        }
+        if (duet != null) duet = new Duet(next, spacing, 0);
     }
 
     public boolean block(long tick) {
@@ -139,18 +135,15 @@ public final class Groove {
     }
 
     private boolean expired(long now) {
-        return duet == null ? next() < now - window && now > guardUntil : duet.expired(now, window);
+        return next() < now - window && now > guardUntil;
     }
 
     private void step() {
         releaseGuard();
         readyAt = 0;
         recoveryLead = 0;
-        if (duet == null) next += spacing;
-        else {
-            duet = duet.after();
-            next = duet.scoreTick();
-        }
+        next += spacing;
+        if (duet != null) duet = new Duet(next, spacing, 0);
     }
 
     // No lost shots when the next target occurs on beat one and the player hits it slightly early.
@@ -194,34 +187,30 @@ public final class Groove {
         advance(now);
     }
 
-    public void pair(long now, int main, int off, int requestedWindow) {
+    public void pair(long now, double main, double off, int requestedWindow) {
         releaseGuard();
         setWindows(requestedWindow);
         advance(now);
-        int lead = Duet.period(main);
-        int reply = Duet.period(off);
-        spacing = Math.min(lead, reply) / 2;
+        int period = Duet.period(main, off);
+        if (duet != null && period == spacing) return;
+        spacing = period;
         setWindows(requestedWindow);
-        if (duet != null && duet.mainDelay() == lead && duet.offDelay() == reply) return;
         long first = Math.max(Math.max(end - BAR, now - window), lastPlayed + 1);
-        long a = aligned(first, lead);
-        long b = aligned(first - spacing, reply) + spacing;
+        next = first + Math.floorMod(start - first, spacing);
         readyAt = 0;
         recoveryLead = 0;
-        duet = new Duet(a, lead, b, reply, 0, 0);
-        next = duet.scoreTick();
+        duet = new Duet(next, spacing, 0);
         advance(now);
     }
 
-    private long aligned(long first, int delay) {
-        return start + Math.floorDiv(first - start + delay - 1, delay) * delay;
-    }
-
-    public void fitPair(long mainReady, long offReady, boolean held) {
-        if (mainReady == duet.mainReady() && offReady == duet.offReady()) return;
-        missed |= held && (mainReady > duet.main() || offReady > duet.off());
-        duet = duet.fit(mainReady, offReady, window);
-        next = duet.scoreTick();
+    public void fitPair(long ready, boolean held) {
+        if (ready == duet.ready()) return;
+        missed |= held && ready > next;
+        if (ready > next + window) {
+            long first = ready - window;
+            next = first + Math.floorMod(next - first, spacing);
+        }
+        duet = new Duet(next, spacing, ready);
     }
 
     private void reserve() {

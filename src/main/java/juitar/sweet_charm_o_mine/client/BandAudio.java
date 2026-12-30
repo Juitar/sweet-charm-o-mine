@@ -5,7 +5,6 @@ import juitar.sweet_charm_o_mine.music.Backline;
 import juitar.sweet_charm_o_mine.SweetCharm;
 import juitar.sweet_charm_o_mine.combat.Arpeggio;
 import juitar.sweet_charm_o_mine.combat.Groove;
-import juitar.sweet_charm_o_mine.combat.Duet;
 import juitar.sweet_charm_o_mine.network.BandCue;
 import juitar.sweet_charm_o_mine.network.BandPacket;
 import net.minecraft.client.Minecraft;
@@ -172,11 +171,8 @@ final class BandAudio {
                     band.step(t, s.stage(), s.spin(), riff, recovered);
                     recovered = false;
                     // Play the written pulse even after an early hit, a missed shot or a rest.
-                    if (s.duet() != null) {
-                        int hand = s.duet().pulseHand(start + t);
-                        double gain = s.stage() <= 1 ? .30 : .21;
-                        if (hand == Duet.MAIN) add(new Backline.Voice("click", gain, .83, 0, 126, PULSE));
-                        if (hand == Duet.OFF) add(new Backline.Voice("hat", gain, 1.34, 0, 105, PULSE));
+                    if (s.duet() != null && s.duet().pulseAt(start + t)) {
+                        add(new Backline.Voice("click", s.stage() <= 1 ? .30 : .21, .83, 0, 126, PULSE));
                     }
                 }
             }

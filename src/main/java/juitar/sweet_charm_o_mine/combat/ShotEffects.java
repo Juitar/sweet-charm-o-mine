@@ -1,6 +1,7 @@
 package juitar.sweet_charm_o_mine.combat;
 
 import juitar.sweet_charm_o_mine.SweetCharm;
+import juitar.sweet_charm_o_mine.network.SlimeRecoilPacket;
 import juitar.sweet_charm_o_mine.registry.SweetCharmEffects;
 import lykrast.gunswithoutroses.entity.BulletEntity;
 import lykrast.gunswithoutroses.entity.PiercingBulletEntity;
@@ -48,6 +49,7 @@ public final class ShotEffects {
     private final ItemStack gunStack;
     private final boolean shells, shotgun, scope, pipe, powder, pierce, slime, enderHalo, sinker, spurs, gildedCoin, cocktail;
     private final boolean pipeHaze;
+    private final double pierceGain;
     private final List<BulletEntity> watchRounds;
     private final List<BulletEntity> spursQueue;
     private final BandVolley performance;
@@ -73,9 +75,11 @@ public final class ShotEffects {
         spurs = SPURS.get().isEquippedBy(player);
         gildedCoin = GILDED_COIN.get().isEquippedBy(player);
         cocktail = COLORFUL_COCKTAIL.get().isEquippedBy(player);
-        resonance = player instanceof ServerPlayer && (scope || pierce || slime || shells || cocktail)
-                && !isBonusShot() && !Looper.isReplaying() && Resonance.bonus(player) > 0
-                ? new ResonantVolley(scope, pierce && pierceCount.count() > 0, slime, shells, cocktail) : null;
+        boolean resonant = player instanceof ServerPlayer && (scope || pierce || slime || shells || cocktail)
+                && !isBonusShot() && !Looper.isReplaying() && Resonance.bonus(player) > 0;
+        pierceGain = (pierceBonus.get() + (resonant ? Resonance.PIERCE_BONUS_PERCENT : 0)) / 100.0;
+        resonance = resonant && (scope || slime || shells || cocktail)
+                ? new ResonantVolley(scope, slime, shells, cocktail) : null;
         spursQueue = !player.level().isClientSide && spurs ? new ArrayList<>() : null;
         if (!player.level().isClientSide && !isBonusShot()) {
             boolean magSave = free && !player.getAbilities().instabuild && MAGAZINE.get().isEquippedBy(player);
@@ -133,6 +137,7 @@ public final class ShotEffects {
         }
         if (shot.performance != null && shot.spawned > 0) shot.performance.finish((ServerPlayer) player);
         if (shot.spawned > 0 && !isBonusShot() && !Looper.isReplaying() && player instanceof ServerPlayer server) {
+            SlimeRecoilPacket.onVolley(server);
             ItemStack previousSave = SAVED_ONCE.remove(server);
             if (free && MAGAZINE_COOLDOWN_SAVE.containsKey(player) && Resonance.bonus(server) > 0
                     && (saveChance.get() > 0 || magazineCooldownReduction.get() > 0)) {
@@ -286,7 +291,7 @@ public final class ShotEffects {
             } else {
                 bullet.getPersistentData().putInt("scomPierce", pierceCount.count());
             }
-            bullet.getPersistentData().putDouble("scomGain", bullet.getDamage() * pierceBonus.fraction());
+            bullet.getPersistentData().putDouble("scomGain", bullet.getDamage() * shot.pierceGain);
         }
 
         if (shot.spursQueue != null) {

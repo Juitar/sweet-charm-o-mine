@@ -6,8 +6,8 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class SweetCharmNetwork {
-    // Version 25 separates the two duet inputs and synchronizes their shared grid.
-    private static final String PROTOCOL_VERSION = "25";
+    // Version 28 adds the shoulder slime's per-volley recoil cue.
+    private static final String PROTOCOL_VERSION = "28";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(SweetCharm.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -91,6 +91,12 @@ public class SweetCharmNetwork {
         CHANNEL.messageBuilder(BellPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(BellPacket::encode).decoder(BellPacket::decode)
                 .consumerMainThread(BellPacket::handle).add();
+        CHANNEL.messageBuilder(CraftAmmoPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
+                .encoder(CraftAmmoPacket::encode).decoder(CraftAmmoPacket::decode)
+                .consumerMainThread(CraftAmmoPacket::handle).add();
+        CHANNEL.messageBuilder(SlimeRecoilPacket.class, nextId(), net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SlimeRecoilPacket::encode).decoder(SlimeRecoilPacket::decode)
+                .consumerMainThread(SlimeRecoilPacket::handle).add();
     }
 
     private static int nextId() {

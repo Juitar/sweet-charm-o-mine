@@ -1,64 +1,55 @@
 package juitar.sweet_charm_o_mine.combat;
 
-/** A main-hand downbeat and offhand answers on one repeating grid, shared by server and HUD. */
-public record Duet(long mainSlot, int mainDelay, long offSlot, int offDelay, long mainReady, long offReady) {
+/** One score slot for both barrels. Recovery can close a slot but cannot retime the backing. */
+public record Duet(long next, int interval, long ready) {
     public static final int MAIN = 1, OFF = 2;
+    private static final int USE_REPEAT = 4;
 
     public Duet {
-        if (mainDelay < Groove.BEAT || offDelay < Groove.BEAT) throw new IllegalArgumentException("Invalid duet period");
+        if (interval < Groove.BEAT) throw new IllegalArgumentException("Invalid duet period");
     }
 
-    // Both voices divide the same four-beat bar. Allow a small overrun (14 -> 12,
-    // 26/28 -> 24) instead of halving the tempo or flipping accents every bar.
-    static int period(int delay) {
-        int period = Groove.BEAT;
-        while (delay > period + Math.min(4, period / 6) && period <= Integer.MAX_VALUE / 2) {
-            period *= 2;
-        }
-        return period;
+    // Harmonic mean preserves the combined firing rate. Snap to a beat, half bar
+    // or whole bars so reversing a pair never changes the rhythm or drifts off beat.
+    public static int period(double main, double off) {
+        double a = Math.max(1, Math.ceil(main / USE_REPEAT - 1e-7)) * USE_REPEAT;
+        double b = Math.max(1, Math.ceil(off / USE_REPEAT - 1e-7)) * USE_REPEAT;
+        double mean = 2.0 / (1.0 / a + 1.0 / b);
+        if (mean < 16) return Groove.BEAT;
+        if (mean < 1.5 * Groove.PHRASE) return Groove.PHRASE;
+        return Math.max(1, (int) Math.round(mean / Groove.BAR)) * Groove.BAR;
     }
 
-    public long main() { return mainSlot; }
-    public long off() { return offSlot; }
-
-    /** The backing plays this pattern even if an early shot already spent the cue. */
-    public int pulseHand(long tick) {
-        if ((tick - mainSlot) % mainDelay == 0) return MAIN;
-        if ((tick - offSlot) % offDelay == 0) return OFF;
-        return 0;
-    }
-
-    public int hands() { return mainSlot < offSlot ? MAIN : OFF; }
-    public long ready() { return hands() == MAIN ? mainReady : offReady; }
-    public long scoreTick() { return Math.min(mainSlot, offSlot); }
-    public long next() { return scoreTick(); }
-
-    // An external lock can close part or all of a window, never move its center.
-    private static long playable(long slot, int period, long ready, int window) {
-        long blocked = ready - slot - window;
-        return blocked <= 0 ? slot : slot + (blocked + period - 1) / period * period;
-    }
-
-    Duet fit(long main, long off, int window) {
-        return new Duet(playable(mainSlot, mainDelay, main, window), mainDelay,
-                playable(offSlot, offDelay, off, window), offDelay, main, off);
-    }
-
-    public Duet after() {
-        return hands() == MAIN
-                ? new Duet(mainSlot + mainDelay, mainDelay, offSlot, offDelay, 0, offReady)
-                : new Duet(mainSlot, mainDelay, offSlot + offDelay, offDelay, mainReady, 0);
-    }
-
-    public boolean expired(long now, int window) {
-        return now - next() > window;
-    }
+    public boolean pulseAt(long tick) { return (tick - next) % interval == 0; }
 
     public Duet at(long now, int window) {
-        if (!expired(now, window)) return this;
         long first = now - window;
-        long a = main() < first ? mainSlot + ((first - mainSlot + mainDelay - 1) / mainDelay) * mainDelay : mainSlot;
-        long b = off() < first ? offSlot + ((first - offSlot + offDelay - 1) / offDelay) * offDelay : offSlot;
-        return new Duet(a, mainDelay, b, offDelay, a == mainSlot ? mainReady : 0, b == offSlot ? offReady : 0);
+        if (first <= next) return this;
+        return new Duet(first + Math.floorMod(next - first, interval), interval, 0);
+    }
+
+    // Holding Use retries every four ticks. Main wins ties. The offhand starts
+    // one retry later and returns to that phase whenever a collision costs a retry.
+    public static double heldInterval(double main, double off, boolean primary) {
+        int a = Math.max(1, (int) Math.ceil(main / USE_REPEAT - 1e-7));
+        int b = Math.max(1, (int) Math.ceil(off / USE_REPEAT - 1e-7));
+        if (primary) return (double) a * USE_REPEAT;
+        if (a == 1) return Double.POSITIVE_INFINITY;
+        int phase = 1;
+        for (int shots = 1; shots <= a; ++shots) {
+            phase = (phase + b) % a;
+            if (phase == 0) return (b + 1.0 / shots) * USE_REPEAT;
+            if (phase == 1) break;
+        }
+        return (double) b * USE_REPEAT;
+    }
+
+    /** Equal multiplier for both weapons, including every pellet. A longer
+     * musical rest pays back exactly the combined damage of held Use. */
+    public double scale(double main, double off, double mainDamage, double offDamage) {
+        double sum = mainDamage + offDamage;
+        if (sum <= 0) return 1;
+        double rate = mainDamage / heldInterval(main, off, true) + offDamage / heldInterval(main, off, false);
+        return interval * rate / sum;
     }
 }

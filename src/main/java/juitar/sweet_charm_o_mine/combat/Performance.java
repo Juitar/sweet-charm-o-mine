@@ -150,12 +150,10 @@ public final class Performance {
             if (s.clock == null) s.clock = new Groove(now, spacing, window);
             if (!MeleeRhythm.shield(p.getUseItem())) s.clock.releaseGuard();
             if (s.duet != null) {
-                int main = (int) Math.ceil(s.delay - 1e-7);
-                int off = (int) Math.ceil(Technique.delay(p, p.getOffhandItem()) - 1e-7);
-                s.clock.pair(now, main, off, window);
-                var grid = s.clock.duet();
-                s.clock.fitPair(ready(p, s.leadItem, grid.mainReady(), now),
-                        ready(p, s.partner, grid.offReady(), now), s.untimedShot);
+                s.clock.pair(now, s.delay, Technique.delay(p, p.getOffhandItem()), window);
+                long previous = s.clock.readyAt();
+                s.clock.fitPair(Math.max(ready(p, s.leadItem, previous, now),
+                        ready(p, s.partner, previous, now)), s.untimedShot);
             } else {
                 s.clock.retime(now, spacing, window);
                 if (hasGun && s.mode == Groove.Mode.TAP) s.fitCooldown(p, now);
@@ -237,6 +235,11 @@ public final class Performance {
         if (s != null && s.duet != null) s.duet.use(p, stack, p.level().getGameTime());
     }
 
+    public static void finishUse(ServerPlayer p, ItemStack stack, boolean consumed) {
+        Performance s = ACTIVE.get(p);
+        if (s != null && s.duet != null) s.duet.finish(p, stack, consumed);
+    }
+
     public static void update(ServerPlayer p) {
         Arpeggio.update(p);
         Performance s = get(p);
@@ -300,14 +303,10 @@ public final class Performance {
         if (s == null) return;
         long now = p.level().getGameTime();
         switch (input.action()) {
-            case PRESS, OFF_PRESS -> {
+            case PRESS -> {
                 if (s.clock == null || s.mode != Groove.Mode.TAP) return;
-                if (s.duet != null) {
-                    s.duet.press(p, input.action() == BandInput.Action.PRESS
-                            ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, now);
-                } else if (input.action() == BandInput.Action.PRESS) {
-                    s.pressed = !p.getCooldowns().isOnCooldown(s.leadItem) ? now : -1000;
-                }
+                if (s.duet != null) s.duet.press(p, now);
+                else s.pressed = !p.getCooldowns().isOnCooldown(s.leadItem) ? now : -1000;
             }
             case BEND -> {
                 if (s.clock == null || s.mode == Groove.Mode.TAP || now - s.lastBend < 3) return;
@@ -361,6 +360,13 @@ public final class Performance {
     static double damageFactor(int stage, boolean accent) {
         return 1 + grooveBase.fraction() + stage * grooveStep.fraction()
                 + (accent ? grooveAccent.fraction() : 0);
+    }
+
+    // Reserve up to five points for the tap, four for streaks and one for the downbeat.
+    private static double duetBonus(int stage, boolean accent) {
+        return 1 + Math.min(.05, grooveBase.fraction() / 2)
+                + stage * Math.min(.01, grooveStep.fraction() / 5)
+                + (accent ? Math.min(.01, grooveAccent.fraction() / 30) : 0);
     }
 
     static void swing(ServerPlayer p, LivingEntity target) {
@@ -422,7 +428,7 @@ public final class Performance {
         Performance s = ACTIVE.get(p);
         if (s == null || s.clock == null || !s.equipped(p, stack) || s.clock.level() < 3 || !GROOVE.get().isEquippedBy(p)) return false;
         long now = p.level().getGameTime();
-        boolean timed = s.duet != null ? s.duet.matches(s.clock, stack, stack.is(s.leadItem), now)
+        boolean timed = s.duet != null ? s.duet.matches(s.clock, stack, now)
                 : now < s.sustain || s.pendingDuet(now)
                 || s.mode == Groove.Mode.TAP && s.pending(now, stack) && s.clock.inTime(now);
         return timed && p.getRandom().nextDouble() < grooveSave.fraction();
@@ -457,17 +463,19 @@ public final class Performance {
                 stage = s.clock.level();
                 timed = now < s.sustain;
                 if (s.duet != null) {
-                    boolean main = stack.is(s.leadItem);
-                    boolean matched = s.duet.matches(s.clock, stack, main, now);
-                    var grid = s.clock.duet();
-                    accent = matched && s.clock.accent();
-                    timed = matched && s.grade(now);
-                    s.duet.finish(s.clock, main, timed);
+                    var hit = s.duet.reply(stack, now);
+                    if (hit == null && s.duet.matches(s.clock, stack, now)) {
+                        accent = s.clock.accent();
+                        if (s.grade(now)) {
+                            hit = s.duet.confirm(p, s.clock, stage, duetBonus(stage, accent), s.delay);
+                            BandCue.local(p, SHOT, stage);
+                        }
+                    }
+                    timed = hit != null;
                     s.untimedShot = !timed;
                     if (timed) {
-                        wait = Groove.compensation(main ? s.delay : Technique.delay(p, stack),
-                                main ? grid.mainDelay() : grid.offDelay(), grooveWait.fraction());
-                        BandCue.local(p, SHOT, stage);
+                        stage = hit.stage();
+                        wait = hit.multiplier();
                     } else {
                         s.grade = now;
                         s.good = false;
@@ -489,7 +497,8 @@ public final class Performance {
         }
         boolean record = loop && style != Technique.POWER_CHORD && style != Technique.SHRED
                 && (style != Technique.ARPEGGIO || Arpeggio.state(p).getLong("End") <= now);
-        return new BandVolley(now, style, timed, stage, accent, wait, record);
+        double multiplier = s != null && s.duet != null ? wait : wait * damageFactor(stage, accent);
+        return new BandVolley(now, style, timed, stage, multiplier, record);
     }
 
     // Some data-pack-compatible Gatlings bypass GunItem.shoot and spawn a group directly at their muzzle.

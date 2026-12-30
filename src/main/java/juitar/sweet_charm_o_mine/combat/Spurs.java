@@ -123,6 +123,7 @@ public final class Spurs {
         if (finalEnd == null) {
             finalEnd = nativeBullet.sweetCharm$trace(travel);
         }
+        HighVoltage.impact(bullet, start, finalEnd);
         if (!bullet.isRemoved()) bullet.discard();
 
         int color = bullet.getPersistentData().contains("scomGhostScale") ? 0x7AE5FF

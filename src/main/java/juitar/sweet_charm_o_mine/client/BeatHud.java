@@ -29,7 +29,6 @@ final class BeatHud {
     // Metronome micro-interaction timers
     private static long hitPopMs;
     private static long crosshairHitMs;
-    private static int crosshairHand;
     private static long missShakeMs;
     private static long accentBurstMs;
     private static long beatRingMs;
@@ -73,11 +72,7 @@ final class BeatHud {
         // Detect fresh Groove grade (hit or miss)
         if (next.stage() >= 0 && next.lastGrade() != prev.lastGrade() && next.lastGrade() > 0) {
             if (next.good()) {
-                // A successful packet already points to the next note. Flash the one just played.
-                if (samePattern) {
-                    crosshairHand = prev.duet() == null ? 0 : prev.duet().at(next.lastGrade(), prev.window()).hands();
-                    crosshairHitMs = nowMs;
-                }
+                if (samePattern) crosshairHitMs = nowMs;
                 hitPopMs = nowMs;
                 beatRingMs = nowMs;
                 beatRingColor = COLOR_MINT;
@@ -184,11 +179,10 @@ final class BeatHud {
     static void drawCrosshair(BandSprites g, int x, int y, float scale, BeatGuide guide, BandPacket band) {
         float hit = decay(System.nanoTime() / 1_000_000L, crosshairHitMs, 135L);
         float approach = guide.open() ? Mth.clamp(1 - (float) guide.remaining() / 3, 0, 1) : 0;
-        int marker = guide.marker(band, 0);
         g.at(x, y, scale);
         for (int side = -1; side <= 1; side += 2) {
-            float flash = guide.onSide(crosshairHand, side) ? hit : 0;
-            float bracket = guide.onSide(marker, side) ? approach * .83F : 0;
+            float flash = hit;
+            float bracket = approach * .83F;
             g.draw(side * 8 - 1.5F, -5, 104, 0, 3, 10, side < 0, CROSSHAIR_ALPHA * (bracket + flash * .6F));
             drawApproach(g, guide, band, side, true);
             if (flash > 0) {
@@ -200,11 +194,10 @@ final class BeatHud {
 
     // Both placements share the atlas, hand assignment, accents and interpolated cue positions.
     private static void drawApproach(BandSprites g, BeatGuide guide, BandPacket band, int side, boolean crosshair) {
-        for (int i = guide.duet() == null ? 1 : 3; i >= 0; --i) {
+        for (int i = 1; i >= 0; --i) {
             float position = (float) guide.distance(i);
             if (position >= 1) continue;
             int hand = guide.marker(band, i);
-            if (!guide.onSide(hand, side)) continue;
             boolean open = i == 0 && guide.open();
             int u = hand == Duet.MAIN || (hand == 0 && open) ? 8 : 0;
             if (hand == 0 && guide.accent(band, i)) u = 16;
@@ -318,8 +311,8 @@ final class BeatHud {
             pendU = 74; // Radiant gold upright
         } else {
             // Rhythmic left/right pendulum swing alternating every slot!
-            long beatIdx = Math.floorDiv(guide.pulseId() - band.start(), guide.duet() == null ? Math.max(1, guide.spacing()) : Groove.BEAT);
-            boolean leftSide = guide.duet() == null ? (beatIdx & 1L) == 0L : guide.duet().hands() == Duet.OFF;
+            long beatIdx = Math.floorDiv(guide.pulseId() - band.start(), Math.max(1, guide.spacing()));
+            boolean leftSide = (beatIdx & 1L) == 0L;
             if (beatPhase < 0.18) pendU = 62;
             else pendU = leftSide ? 56 : 68;
         }

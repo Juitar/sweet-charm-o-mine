@@ -28,7 +28,7 @@ public class KeyBindings {
             "key.sweet_charm_o_mine.song", GLFW.GLFW_KEY_UNKNOWN, "key.categories.sweet_charm_o_mine");
 
     public static final KeyMapping TOGGLE_SNIPER_ZOOM = new KeyMapping(
-        "key.sweet_charm_o_mine.toggle_sniper_zoom",
+        CombatItem.SNIPER_ZOOM_KEY,
         GLFW.GLFW_KEY_Z,
         "key.categories.sweet_charm_o_mine"
     );

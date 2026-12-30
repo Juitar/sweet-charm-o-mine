@@ -46,7 +46,7 @@ public class ClientData {
     /**
      * 当前缩放模式
      */
-    private static ZoomMode currentZoomMode = ZoomMode.ZOOM_4X;
+    private static ZoomMode currentZoomMode = ClientConfig.DEFAULT_ZOOM_MODE;
     
     /**
      * 当前是否正在缩放（潜行时）

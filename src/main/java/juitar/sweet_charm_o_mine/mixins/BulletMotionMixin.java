@@ -6,7 +6,7 @@ import juitar.sweet_charm_o_mine.combat.BulletScale;
 import juitar.sweet_charm_o_mine.combat.Cocktail;
 import juitar.sweet_charm_o_mine.combat.FlightRange;
 import juitar.sweet_charm_o_mine.combat.GildedCoin;
-import juitar.sweet_charm_o_mine.combat.HellsBell;
+import juitar.sweet_charm_o_mine.combat.HighVoltage;
 import juitar.sweet_charm_o_mine.combat.Looper;
 import juitar.sweet_charm_o_mine.combat.Orbit;
 import juitar.sweet_charm_o_mine.combat.SlimeBounces;
@@ -19,10 +19,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
@@ -32,19 +29,16 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
 import org.spongepowered.asm.mixin.Mixin;
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import static juitar.sweet_charm_o_mine.config.CombatConfig.*;
 import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.ENDER_HALO;
-import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.HELLS_BELL;
 
 @Mixin(BulletEntity.class)
 public abstract class BulletMotionMixin extends Projectile implements Orbit, FlightRange, BulletScale {
@@ -77,26 +71,6 @@ public abstract class BulletMotionMixin extends Projectile implements Orbit, Fli
 
     protected BulletMotionMixin(EntityType<? extends Projectile> type, Level level) {
         super(type, level);
-    }
-
-    // GWR clears the victim's immunity *before* hurt(). A stored round must leave an
-    // unrelated hit's remaining immunity alone, including when several pellets arrive together.
-    @Redirect(method = "onHitEntity", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, ordinal = 0,
-            target = "Lnet/minecraft/world/entity/Entity;invulnerableTime:I"))
-    private void sweetCharm$keepHurtTimer(Entity target, int value) {
-        if (target.invulnerableTime > 0 && target instanceof LivingEntity && getOwner() instanceof ServerPlayer owner
-                && target != owner && HELLS_BELL.get().isEquippedBy(owner)) return;
-        target.invulnerableTime = value;
-    }
-
-    // Intercept GWR at the call site too: a modded mob may run its own adaptive defense
-    // before calling super.hurt(). Players must still pass through the server's PvP checks.
-    @Redirect(method = "onHitEntity", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
-    private boolean sweetCharm$storeRound(Entity target, DamageSource source, float amount) {
-        if (target instanceof LivingEntity living && !(target instanceof Player)
-                && HellsBell.collect(living, source, amount)) return true;
-        return target.hurt(source, amount);
     }
 
     @Inject(method = "defineSynchedData", at = @At("TAIL"))
@@ -322,6 +296,9 @@ public abstract class BulletMotionMixin extends Projectile implements Orbit, Fli
 
     @Inject(method = "onHit", at = @At("HEAD"))
     private void sweetCharm$rememberImpact(HitResult hit, CallbackInfo ci) {
+        if (isAddedToWorld() && !level().isClientSide && hit.getType() != HitResult.Type.MISS) {
+            HighVoltage.impact((BulletEntity) (Object) this, position(), hit.getLocation());
+        }
         // Some ammo (including GWRE slime) changes speed and direction in its block callback.
         if (hit instanceof BlockHitResult block) {
             if (entityData.get(SWEET_CHARM_LIFT) > 0) sweetCharm$incoming = getDeltaMovement();

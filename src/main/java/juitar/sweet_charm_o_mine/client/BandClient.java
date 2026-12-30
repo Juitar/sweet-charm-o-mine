@@ -52,7 +52,7 @@ public final class BandClient {
         if (state.stage() < 0 || !event.getItemStack().is(SweetCharmItems.GROOVE.get())) return;
         if (state.duet() != null) {
             event.getToolTip().add(Component.translatable("tooltip.sweet_charm_o_mine.groove.duet",
-                    Component.keybind("key.use"), Component.keybind(CombatItem.BEAT_KEY)).withStyle(ChatFormatting.DARK_AQUA));
+                    Component.keybind("key.use")).withStyle(ChatFormatting.DARK_AQUA));
         } else if (state.continuous()) {
             event.getToolTip().add(Component.translatable("tooltip.sweet_charm_o_mine.groove.beat_key",
                     Component.keybind(CombatItem.BEAT_KEY)).withStyle(ChatFormatting.DARK_AQUA));
@@ -121,19 +121,8 @@ public final class BandClient {
         if (mc.player == null || mc.screen != null || mc.player.isSpectator() || state.stage() < 0
                 || !(mc.player.getItemInHand(Technique.leadHand(mc.player)).getItem() instanceof GunItem)) return false;
         if (!state.continuous() && mc.options.keyUse.isActiveAndMatches(key)) {
-            var action = BeatUse.press(mc.player, canReply(mc));
-            if (action != null) send(action, 0, 0);
+            if (BeatUse.canPress(mc.player, state.duet() != null)) send(PRESS, 0, 0);
             return false;
-        }
-        if (KeyBindings.BEAT.isActiveAndMatches(key) && canReply(mc)) {
-            // Use the normal game-mode request for rotation, prediction, Forge hooks and ammo.
-            var gun = mc.player.getOffhandItem();
-            if (!mc.player.getCooldowns().isOnCooldown(gun.getItem()) && !mc.player.isUsingItem()) {
-                send(OFF_PRESS, 0, 0);
-                var result = mc.gameMode.useItem(mc.player, InteractionHand.OFF_HAND);
-                if (result.shouldSwing()) mc.player.swing(InteractionHand.OFF_HAND);
-            }
-            return true;
         }
         if (KeyBindings.BEAT.isActiveAndMatches(key) && canBend(mc)) {
             send(BEND, 0, 0);
@@ -149,14 +138,6 @@ public final class BandClient {
         return BeatUse.filter(player, hand);
     }
 
-    private static boolean canReply(Minecraft mc) {
-        return state.duet() != null && mc.player != null && mc.gameMode != null && mc.screen == null
-                && mc.player.isAlive() && !mc.player.isSpectator() && Technique.paired(mc.player)
-                && mc.player.getMainHandItem().getItem() != mc.player.getOffhandItem().getItem()
-                && Technique.instant(mc.player.getMainHandItem()) && Technique.instant(mc.player.getOffhandItem())
-                && !Technique.alternatePicking(mc.player.getMainHandItem(), mc.player.getOffhandItem());
-    }
-
     private static boolean canBend(Minecraft mc) {
         return state.stage() >= 0 && state.continuous() && mc.player != null && mc.screen == null
                 && !mc.player.isSpectator() && mc.player.getItemInHand(Technique.leadHand(mc.player)).getItem() instanceof GunItem
@@ -169,7 +150,7 @@ public final class BandClient {
     @SubscribeEvent
     public static void attack(InputEvent.InteractionKeyMappingTriggered event) {
         var mc = Minecraft.getInstance();
-        if (event.isAttack() && (canReply(mc) || canBend(mc)) && KeyBindings.BEAT.isActiveAndMatches(mc.options.keyAttack.getKey())) {
+        if (event.isAttack() && canBend(mc) && KeyBindings.BEAT.isActiveAndMatches(mc.options.keyAttack.getKey())) {
             event.setSwingHand(false);
             event.setCanceled(true);
         }

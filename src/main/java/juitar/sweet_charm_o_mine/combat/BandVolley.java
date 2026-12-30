@@ -18,13 +18,13 @@ final class BandVolley {
     private long id;
     private double total;
 
-    BandVolley(long tick, Technique technique, boolean onBeat, int stage, boolean accent, double wait, boolean record) {
+    BandVolley(long tick, Technique technique, boolean onBeat, int stage, double damageMultiplier, boolean record) {
         this.tick = tick;
         this.technique = technique;
         this.onBeat = onBeat;
         this.record = record;
         spread = onBeat && stage >= 2 ? 1 - grooveSpread.fraction() : 1;
-        multiplier = onBeat ? wait * Performance.damageFactor(stage, accent) : 1;
+        multiplier = onBeat ? damageMultiplier : 1;
     }
 
     void apply(BulletEntity bullet) {

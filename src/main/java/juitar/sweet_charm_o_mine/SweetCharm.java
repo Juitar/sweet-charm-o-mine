@@ -3,6 +3,7 @@ package juitar.sweet_charm_o_mine;
 import juitar.sweet_charm_o_mine.registry.SweetCharmAttributes;
 import juitar.sweet_charm_o_mine.registry.SweetCharmEffects;
 import juitar.sweet_charm_o_mine.config.CombatConfig;
+import juitar.sweet_charm_o_mine.items.PocketUpgradeRecipe;
 import juitar.sweet_charm_o_mine.network.CombatSettingsPacket;
 import juitar.sweet_charm_o_mine.registry.SweetCharmItems;
 import juitar.sweet_charm_o_mine.registry.SweetCharmContainers;
@@ -26,6 +27,7 @@ public class SweetCharm {
         
         // 注册物品和容器
         SweetCharmItems.REG.register(EVENT_BUS);
+        PocketUpgradeRecipe.SERIALIZERS.register(EVENT_BUS);
         SweetCharmContainers.register(EVENT_BUS);
         SweetCharmAttributes.REG.register(EVENT_BUS);
         SweetCharmEffects.REG.register(EVENT_BUS);

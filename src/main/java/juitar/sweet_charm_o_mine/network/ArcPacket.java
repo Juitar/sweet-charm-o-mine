@@ -37,9 +37,18 @@ public record ArcPacket(int ownerId, List<Link> links, List<Shock> shocks) {
         }
     }
 
+    // Links include both bullet pairs and shocks. Bound by wire size, not the chain limit.
+    private static int readCount(FriendlyByteBuf in, int minimumBytes) {
+        int count = in.readVarInt();
+        if (count < 0 || count > in.readableBytes() / minimumBytes) {
+            throw new io.netty.handler.codec.DecoderException("Invalid arc count " + count);
+        }
+        return count;
+    }
+
     public static ArcPacket decode(FriendlyByteBuf in) {
         int owner = in.readVarInt();
-        int linkCount = in.readVarInt();
+        int linkCount = readCount(in, 2 + 6 * Double.BYTES);
         List<Link> links = new ArrayList<>(linkCount);
         for (int i = 0; i < linkCount; i++) {
             int entityA = in.readVarInt();
@@ -48,7 +57,7 @@ public record ArcPacket(int ownerId, List<Link> links, List<Shock> shocks) {
             Vec3 posB = new Vec3(in.readDouble(), in.readDouble(), in.readDouble());
             links.add(new Link(entityA, entityB, posA, posB));
         }
-        int shockCount = in.readVarInt();
+        int shockCount = readCount(in, 1 + 3 * Double.BYTES);
         List<Shock> shocks = new ArrayList<>(shockCount);
         for (int i = 0; i < shockCount; i++) {
             int targetId = in.readVarInt();

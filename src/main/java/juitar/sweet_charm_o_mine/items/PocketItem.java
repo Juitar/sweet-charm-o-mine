@@ -26,13 +26,14 @@ import java.util.List;
 
 public class PocketItem extends Item implements ICurioItem, IBullet {
     private static final String TAG_INVENTORY = "Inventory";
-    private static final String TAG_SELECTED_AMMO = "SelectedAmmo";
+    // Legacy SelectedAmmo also cached automatic previews, so it cannot identify a manual choice.
+    private static final String TAG_SELECTED_AMMO = "ManualAmmo";
     private static final String TAG_RESOLVED_AMMO = "ResolvedAmmo";
 
     private final PocketType pocketType;
 
     public PocketItem(PocketType pocketType) {
-        super(new Properties().stacksTo(1).fireResistant());
+        super(pocketType.getFireProof() ? new Properties().stacksTo(1).fireResistant() : new Properties().stacksTo(1));
         this.pocketType = pocketType;
     }
 
@@ -150,14 +151,13 @@ public class PocketItem extends Item implements ICurioItem, IBullet {
     }
 
     public static void setSelectedAmmoTemplate(ItemStack pocketStack, ItemStack ammoStack) {
+        clearStoredAmmo(pocketStack, "SelectedAmmo");
+        clearStoredAmmo(pocketStack, TAG_RESOLVED_AMMO);
         if (ammoStack.isEmpty()) {
             clearStoredAmmo(pocketStack, TAG_SELECTED_AMMO);
-            clearStoredAmmo(pocketStack, TAG_RESOLVED_AMMO);
-            return;
+        } else {
+            setStoredAmmo(pocketStack, TAG_SELECTED_AMMO, ammoStack);
         }
-
-        setStoredAmmo(pocketStack, TAG_SELECTED_AMMO, ammoStack);
-        clearStoredAmmo(pocketStack, TAG_RESOLVED_AMMO);
     }
 
     public static int getAmmoCount(ItemStack pocketStack, ItemStack ammoTemplate) {
@@ -171,15 +171,15 @@ public class PocketItem extends Item implements ICurioItem, IBullet {
     }
 
     public static ItemStack cycleSelectedAmmo(ItemStack pocketStack, int direction) {
-        java.util.List<AmmoEntry> entries = getDistinctAmmoEntries(pocketStack);
-        if (entries.isEmpty()) {
-            clearStoredAmmo(pocketStack, TAG_SELECTED_AMMO);
-            clearStoredAmmo(pocketStack, TAG_RESOLVED_AMMO);
-            return ItemStack.EMPTY;
-        }
+        ItemStack next = cycleAmmo(getDistinctAmmoEntries(pocketStack), getSelectedAmmoTemplate(pocketStack), direction);
+        setSelectedAmmoTemplate(pocketStack, next);
+        return next;
+    }
 
-        ItemStack selected = getSelectedAmmoTemplate(pocketStack);
-        int currentIndex = -1;
+    static ItemStack cycleAmmo(List<AmmoEntry> entries, ItemStack selected, int direction) {
+        if (entries.isEmpty()) return ItemStack.EMPTY;
+        // Without a manual choice the first entry is already active.
+        int currentIndex = 0;
         for (int i = 0; i < entries.size(); i++) {
             if (!selected.isEmpty() && ItemStack.isSameItemSameTags(entries.get(i).stack(), selected)) {
                 currentIndex = i;
@@ -187,28 +187,17 @@ public class PocketItem extends Item implements ICurioItem, IBullet {
             }
         }
 
-        int nextIndex = currentIndex < 0
-                ? 0
-                : Math.floorMod(currentIndex + (direction < 0 ? -1 : 1), entries.size());
-        ItemStack next = entries.get(nextIndex).stack().copy();
-        setStoredAmmo(pocketStack, TAG_SELECTED_AMMO, next);
-        clearStoredAmmo(pocketStack, TAG_RESOLVED_AMMO);
-        return next;
+        int nextIndex = Math.floorMod(currentIndex + (direction < 0 ? -1 : 1), entries.size());
+        return entries.get(nextIndex).stack().copy();
     }
 
     public static ItemStack resolveSelectedAmmo(ItemStack pocketStack, boolean storeResolved) {
         ItemStack selected = getSelectedAmmoTemplate(pocketStack);
-        ItemStack resolved = ItemStack.EMPTY;
-
-        if (!selected.isEmpty()) {
-            resolved = findMatchingAmmo(pocketStack, selected);
-        }
-
+        ItemStack resolved = findMatchingAmmo(pocketStack, selected);
         if (resolved.isEmpty()) {
-            for (AmmoEntry entry : getDistinctAmmoEntries(pocketStack)) {
-                resolved = findMatchingAmmo(pocketStack, entry.stack());
-                if (!resolved.isEmpty()) {
-                    setStoredAmmo(pocketStack, TAG_SELECTED_AMMO, resolved);
+            for (ItemStack stack : getInventoryItems(pocketStack)) {
+                if (GunItem.BULLETS.test(stack)) {
+                    resolved = stack.copyWithCount(1);
                     break;
                 }
             }
@@ -226,15 +215,8 @@ public class PocketItem extends Item implements ICurioItem, IBullet {
     }
 
     public static boolean prepareSpecificAmmo(ItemStack pocketStack, ItemStack ammoTemplate, boolean storeResolved) {
-        ItemStack resolved = findMatchingAmmo(pocketStack, ammoTemplate);
-        if (resolved.isEmpty()) {
-            return false;
-        }
-        if (storeResolved) {
-            setStoredAmmo(pocketStack, TAG_SELECTED_AMMO, resolved);
-            setStoredAmmo(pocketStack, TAG_RESOLVED_AMMO, resolved);
-        }
-        return true;
+        return storeResolved ? prepareResolvedAmmo(pocketStack, ammoTemplate)
+                : !findMatchingAmmo(pocketStack, ammoTemplate).isEmpty();
     }
 
     public static boolean prepareResolvedAmmo(ItemStack pocketStack, ItemStack ammoTemplate) {
@@ -289,7 +271,12 @@ public class PocketItem extends Item implements ICurioItem, IBullet {
         super.appendHoverText(stack, level, tooltip, flag);
         
         tooltip.add(Component.translatable("tooltip.sweet_charm_o_mine.pocket.size", pocketType.getRows(), pocketType.getColumns()).withStyle(style -> style.withColor(0x999999)));
-        
+        if (pocketType.autoCollects()) {
+            tooltip.add(Component.translatable("tooltip.sweet_charm_o_mine.pocket.collect").withStyle(net.minecraft.ChatFormatting.GOLD));
+        }
+        if (pocketType.canCraftAmmo()) {
+            tooltip.add(Component.translatable("tooltip.sweet_charm_o_mine.pocket.craft").withStyle(net.minecraft.ChatFormatting.AQUA));
+        }
         if (pocketType.getFireProof()) {
             tooltip.add(Component.translatable("tooltip.sweet_charm_o_mine.pocket.fireproof").withStyle(style -> style.withColor(0xFFAA00)));
         }
@@ -374,11 +361,7 @@ public class PocketItem extends Item implements ICurioItem, IBullet {
                         && ItemStack.isSameItemSameTags(bulletStack, targetAmmo)) {
                     bulletStack.shrink(1);
 
-                    if (bulletStack.isEmpty()) {
-                        inventoryList.remove(i);
-                    } else {
-                        inventoryList.set(i, bulletStack.save(new CompoundTag()));
-                    }
+                    inventoryList.set(i, bulletStack.save(new CompoundTag()));
                     tag.put(TAG_INVENTORY, inventoryList);
                     break;
                 }

@@ -39,6 +39,9 @@ public class ClientSetup {
         registerConfigScreen();
 
         event.enqueueWork(() -> {
+            PocketRenderer.register();
+            CowboyHatRenderer.register();
+            SlimeCharmRenderer.register();
             WatchEffects.registerModelProperty();
             LooperEffects.registerModelProperty();
             // 注册通用容器的屏幕

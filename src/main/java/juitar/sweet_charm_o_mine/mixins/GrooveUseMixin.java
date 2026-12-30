@@ -20,4 +20,10 @@ public abstract class GrooveUseMixin {
                                         CallbackInfoReturnable<InteractionResult> callback) {
         Performance.beginUse(player, stack);
     }
+
+    @Inject(method = "useItem", at = @At("RETURN"))
+    private void sweetCharm$finishDuet(ServerPlayer player, Level level, ItemStack stack, InteractionHand hand,
+                                       CallbackInfoReturnable<InteractionResult> callback) {
+        if (hand == InteractionHand.MAIN_HAND) Performance.finishUse(player, stack, callback.getReturnValue().consumesAction());
+    }
 }

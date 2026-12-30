@@ -1,21 +1,19 @@
 package juitar.sweet_charm_o_mine.client;
 
 import juitar.sweet_charm_o_mine.combat.Technique;
-import juitar.sweet_charm_o_mine.network.BandInput;
 import lykrast.gunswithoutroses.item.GunItem;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 
-/** Predict vanilla's hand order for a fresh Use press. Actual item use still decides which gun fired. */
+/** A fresh tap can claim a duet only when both guns are ready. Held Use keeps vanilla hand order. */
 public final class BeatUse {
     private BeatUse() {}
 
-    public static BandInput.Action press(Player player, boolean duet) {
+    public static boolean canPress(Player player, boolean duet) {
         var lead = Technique.leadHand(player);
-        if (!player.getCooldowns().isOnCooldown(player.getItemInHand(lead).getItem())) return BandInput.Action.PRESS;
-        if (duet && !player.getCooldowns().isOnCooldown(player.getOffhandItem().getItem())) return BandInput.Action.OFF_PRESS;
-        return null;
+        return !player.getCooldowns().isOnCooldown(player.getItemInHand(lead).getItem())
+                && (!duet || !player.getCooldowns().isOnCooldown(player.getOffhandItem().getItem()));
     }
 
     // PASS skips the cooling gun's packet but lets Minecraft continue to the other hand.

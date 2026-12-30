@@ -282,9 +282,9 @@ public final class CombatConfig {
             "Distance in blocks at which a smoke puff makes pursuers lose their target.");
     public static final Setting pipeSmokeSeconds = new Setting("tobacco_pipe", "pipeSmokeSeconds", 2, 1, 10, true,
             "Seconds before affected mobs can target the wearer again. Independent of Pipe Haze.");
-    public static final Setting pierceCount = new Setting("bullet_shell_charm", "pierceCount", 3, 0, 24, true,
+    public static final Setting pierceCount = new Setting("bullet_shell_charm", "pierceCount", 2, 0, 24, true,
             "Additional targets. Number of creatures a projectile can pass through. Blocks stop it.");
-    public static final Setting pierceBonus = new Setting("bullet_shell_charm", "pierceBonus", 30, 0, 300, false,
+    public static final Setting pierceBonus = new Setting("bullet_shell_charm", "pierceBonus", 20, 0, 300, false,
             "Bonus per penetration (%). Adds a fraction of initial damage for each prior target. No bonus on the first hit.");
     public static final Setting saveChance = new Setting("magazine", "saveChance", 20, 0, 100, false,
             "Independent saving chance (%). Combines with gun, attribute and enchantment savings. Saved shots skip durability and reduce cooldown.");
@@ -330,11 +330,11 @@ public final class CombatConfig {
     public static final Setting arcShockRadius = new Setting("portable_high_voltage", "arcShockRadius", 2.2, 0.5, 6, false,
             "Small radius (blocks) around each bullet's flight path that shocks nearby hostile entities.");
     public static final Setting arcDamage = new Setting("portable_high_voltage", "arcDamage", 25, 0, 300, false,
-            "Arc shock damage (% of bullet damage) per linked bullet in the chain.");
+            "Each new round contributes this percent of its damage once per target. Zero disables shocks.");
     public static final Setting arcMaxScaleBullets = new Setting("portable_high_voltage", "arcMaxScaleBullets", 5, 1, 16, true,
-            "Maximum number of linked bullets counted toward shock damage scaling.");
-    public static final Setting arcInterval = new Setting("portable_high_voltage", "arcInterval", 60, 1, 600, true,
-            "Cooldown in ticks between electric shocks on the same target (20 ticks = 1 second).");
+            "Caps fresh rounds per target per tick and linked rounds for repeat pulses.");
+    public static final Setting arcInterval = new Setting("portable_high_voltage", "arcPulseInterval", 8, 1, 600, true,
+            "Base ticks between repeat shocks. Five linked rounds halve this delay. New rounds shock immediately.");
     public static final Setting arcMaxLinks = new Setting("portable_high_voltage", "arcMaxLinks", 24, 1, 64, true,
             "Maximum simultaneous electric arcs per player.");
     public static final Setting spursRange = new Setting("spurs", "spursRange", 64, 8, 128, false,
@@ -387,6 +387,9 @@ public final class CombatConfig {
         String text = Files.readString(file);
         String updated = renameSection(text, "satellite", "ender_halo");
         updated = renameSection(updated, "gunslingers_pocket_watch", "ghost_pocket_watch");
+        // The old per-victim lockout no longer applies to new rounds. Upgrade previous
+        // 20/60-tick presets once and preserve other tuned delays under the new key.
+        updated = migrateArcInterval(updated);
         if (updated.equals(text)) return;
         Path temp = Files.createTempFile(file.getParent(), "sweet-charm-", ".tmp");
         try {
@@ -395,6 +398,17 @@ public final class CombatConfig {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    static String migrateArcInterval(String text) {
+        var section = Pattern.compile("(?ms)^\\h*\\[portable_high_voltage\\].*?(?=^\\h*\\[|\\z)").matcher(text);
+        if (!section.find() || Pattern.compile("(?m)^\\h*arcPulseInterval\\h*=").matcher(section.group()).find()) return text;
+        var old = Pattern.compile("(?m)^(\\h*)arcInterval(\\h*=\\h*)([0-9]+)(?=\\h*(?:#.*)?$)").matcher(section.group());
+        if (!old.find()) return text;
+        String value = old.group(3);
+        if (value.equals("20") || value.equals("60")) value = Integer.toString((int) arcInterval.initial);
+        return text.substring(0, section.start() + old.start()) + old.group(1) + "arcPulseInterval" + old.group(2)
+                + value + text.substring(section.start() + old.end());
     }
 
     private static String renameSection(String text, String from, String to) {
