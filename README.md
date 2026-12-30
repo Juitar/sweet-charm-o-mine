@@ -1,34 +1,85 @@
 # Sweet Charm O' Mine
 
-A tactical accessories mod for Minecraft 1.20.1 Forge, designed to enhance Guns Without Roses with advanced weapon attachments and utilities.
+[![Sweet Charm O' Mine — a cowboy and his slime companion watching the sunset over a canyon](artwork/mesa-bb/Preview.png)](artwork/mesa-bb/Sweet-Charm.png)
 
-## 🎯 Key Features
+**Sweet Charm O' Mine** adds combat accessories, rhythm-based attacks and ammunition management to **Guns Without Roses** on Minecraft 1.20.1 Forge. Bounce bullets into orbit, play a riff with a shotgun or set a different ammo sequence for each gun.
 
-### Combat accessories in 1.2
+[Installation](#installation) · [Controls](#controls) · [Bullet Pockets](#bullet-pockets) · [Combat accessories](#combat-accessories) · [Playing the band](#playing-the-band) · [Resonance](#resonance-tuning-fork)
 
-Players start with four Gear slots. Adjust the base count from 1 to 32 in Cloth Config under Combat → Gear or set `[gear].gearSlots` in the common config. Curios handles items displaced when the count shrinks. The Bullet Shell Charm also fits a Curios charm slot where available.
-The separate Bullet Pocket slot and the per-gun Ammo Belt keep their 1.1 behavior.
+## Installation
+
+Install **Forge 47.3.0+** for **Minecraft 1.20.1**. Put Sweet Charm O' Mine and the following Forge mods in your `mods` folder.
+
+| Required mod | Minimum version |
+| --- | --- |
+| Guns Without Roses | 2.4.0 |
+| Curios API | 5.14.1 |
+| Cloth Config API | 11.1.136 |
+
+**Guns Without Roses Expansions (GWRE)** is optional. The special ammo and weapon examples below apply when the corresponding items are installed.
+
+## Controls
+
+Equip accessories in the **Gear** slots in Curios. Bullet Pockets have their own slot. For the look on the cover, equip **Cowboy Hat** and **Slime Gummy** together with both visible. The slime rides on your shoulder and wears a matching hat.
+
+| Default input | Action |
+| --- | --- |
+| **B** | Open the active equipped Bullet Pocket. You can also right-click a pocket in your hand. |
+| **↑ / ↓** | Cycle through the available pocket ammo. The overlay shows your selection. |
+| **Right-click** an Ammo Belt in your hand | Set the ammo order and shot count for each gun. Equip the belt to use it. |
+| **Z** | Cycle scope zoom through 4×, 8× and off. With a Sniper Scope equipped, crouch in first person while holding a GWR gun in your main hand to zoom. |
+| **Use** on the beat | Fire a timed shot with Groove Metronome. Two different instant guns can fire together. |
+| **Left mouse button** (Tap Beat) | Tap on the gold or blue cue while holding Use with sustained or alternating weapons. |
+
+Change bindings under **Options → Controls → Key Binds → Sweet Charm O' Mine**. Cycle chord and Cycle backing style start unbound.
+
+## Bullet Pockets
+
+Surround a GWR Bullet Bag with eight copper ingots to make the first pocket. Upgrade it at a crafting table by surrounding it with eight of the next material. Use a smithing table for the final upgrade. Your ammunition carries over.
+
+| Tier | Slots | What changes |
+| --- | ---: | --- |
+| Copper | 9 | Store and select ammunition. |
+| Iron | 18 | Add a second row. |
+| Gold | 27 | Automatically collect compatible ammo from your inventory while equipped. |
+| Diamond | 36 | Keep auto-collection and unlock Quick Craft. |
+| Netherite | 45 | Keep both features and gain fire resistance. Use a Netherite Upgrade Smithing Template and a netherite ingot. |
+
+**Auto-collection** pauses while a pocket is open. Ammo you deliberately take out stays in your inventory. With GWRE installed, pockets also supply skulls to Skullcrusher and obsidian cores to the Obsidian Launcher. These special items stay out of the normal bullet selector.
+
+**Quick Craft** uses supplies from the pocket and your inventory. Select a recipe to compare its cost with the crafting table. Click **Make** for one batch or **Shift-click** to make as many full batches as materials and space allow. Right-click a recipe to pin or unpin it. Crafted ammo goes straight into the pocket.
+
+**Ammo Belt** lets you save a separate firing order for each gun. For example, set two iron rounds followed by one blaze round. The belt draws matching ammo from your inventory or equipped pockets.
+
+## Combat accessories
+
+You start with four Gear slots. Adjust the base count from 1 to 32 under **Combat → Gear** in Cloth Config or set `gearSlots` in the `[gear]` section of the common config. Curios handles items displaced when the count shrinks. The Bullet Shell Charm also fits a Curios charm slot where available.
 
 | Item | Default effect |
 |---|---|
 | Dunlop Pick | The gun selects Power Chord, Sweep, Arpeggio or Shred. Each technique works with the pick alone. |
 | Groove Metronome | Shoot, strike or raise a shield on cue to build four layers of backing. Timed attacks gain damage and guns gain accuracy and ammo bonuses. |
 | Looper Pedal | Echo your firing rhythm as homing notes and repeat special effects. The default recording lasts five seconds, with a 12-second cooldown after playback. |
-| Resonance Tuning Fork | Widen Groove's timing window and strengthen the non-projectile effects of other accessories. Multiple forks give the same bonus as one. |
+| Resonance Tuning Fork | Widen Groove's timing window and activate other accessories' resonance effects. Multiple forks give the same bonus as one. |
 | Shotgun Shells | Double projectile count at 60% damage each. Tagged shotguns get two extra full-damage pellets instead. |
 | Gunpowder Bag | Hits build a delayed charge. More hits increase the radius, damage and fuse until level 4. Fire adds a level and a second blast. Death and nearby blasts trigger charges early. |
 | Tobacco Pipe | Bullets ignite for four seconds. The wearer deals 20% more damage to burning targets. Taking damage releases a smoke ring that breaks pursuit and heals over time. |
-| Bullet Shell Charm | Pierce up to three creatures, adding 30% of the initial projectile damage per penetration. Walls still stop the shot. |
+| Bullet Shell Charm | Gain two extra pierces. Each adds 20% of the initial damage to later hits. Walls still stop the shot. |
 | Magazine | A 20% independent chance to save ammo, with an 85% final cap. A saved shot also saves durability and cuts its firing cooldown by 25%. |
 | Sniper Scope | Gives ordinary guns 1.25× headshots and adds 0.25 to native headshot multipliers. Fire delay increases by 20%. |
-| Slime Gummy | Rounds hop off the floor and ricochet off walls and ceilings, sharing eight bounces. Each impact triggers the ammo's block effect. Ground hops add lift equal to 24% of launch speed without boosting damage. |
-| Ender Halo | Rounds that reach 12 blocks from the player enter a two-block orbit. Up to 12 rounds circle once every 40 ticks. Each hits one hostile mob on contact. |
+| Slime Gummy | Rounds hop off the floor and ricochet off walls and ceilings, sharing eight bounces. Each impact triggers the ammo's block effect. Ground impacts lift the round back into the air without boosting damage. |
+| Ender Halo | Rounds that reach 32 blocks from the player enter a two-block orbit. Up to 12 rounds circle once every 40 ticks. Each hits one hostile mob on contact. |
 | Ghost Pocket Watch | Charges for 20 seconds and stays ready until you fire. A ghost mirrors your main-hand gun for 8 seconds at 35% damage. Taking a nonlethal hit sends you back to its location and normally ends the ghost. |
-| Hell's Bell | Damage you deal to a target builds for 40 ticks (two seconds), then lands as a single hit. Further hits add to the total without restarting the timer. |
+| Hell's Bell | Each hit spends absorption and applies defenses immediately. After 40 ticks (two seconds), the target loses health equal to the accumulated damage. Further hits do not restart the timer. |
 | Lead Sinker | Rounds deal 30% more damage, leave the muzzle at 25% speed and disappear after traveling 14 blocks. Each bounce uses part of that distance. Ender Halo can capture surviving rounds at the limit if a slot is free. |
+| Ammo Belt | Set ammo types and the number of shots per entry for each gun. |
+| Colorful Cocktail | Randomize the ammo type, speed and size of each shot. |
+| Portable High-Voltage Power | Shock nearby enemies along the bullet path. Linked rounds make repeated shocks faster and stronger. |
+| Spurs | Shots hit instantly within 64 blocks. Heavier hits cause more recoil. |
+| Gilded Silver Coin | Make rounds easier to land and intercept incoming projectiles. |
 | Cowboy Hat | Each held gun banks up to 3 reserves, one per firing interval. Each reserve skips one firing cooldown. Firing pauses progress for 8 ticks. |
 
-### Playing the band
+## Playing the band
 
 **Dunlop Pick** adds an effect to the normal shot. The default controls and numbers below can be adjusted in Controls and Cloth Config.
 
@@ -51,11 +102,11 @@ The item tag `sweet_charm_o_mine:groove/melee` includes swords, axes and trident
 
 With a single gun, tap Use when the mirrored arrows converge. Both arrows mark one shot. The baseline gap rounds the gun's delay up to the next eighth note. The next cue waits for both the server’s scheduled beat and the local gun cooldown. After a late shot, the arrows, click and timing window follow the actual recovery. An early shot never pulls the next beat forward. The backing keeps its original tempo. A tap during cooldown never queues a shot. The metronome item's needle swings every 12 ticks.
 
-**Dual wielding** with two different instant guns gives each hand its own input. Press **Use** (right mouse by default) for the gold arrow from the right. Press **Tap Beat** (left mouse by default) for the blue arrow from the left. If the main gun is cooling, **Use** also fires the ready offhand and can score its blue cue. A low click marks the main hand and a high hat marks the offhand. Only a shot from the indicated hand scores. Each gun spends its own ammo and keeps its Pick technique.
+**Dual wielding** with two different instant guns gives you one cue. Tap **Use** when the arrows meet to fire both guns together. Each gun spends its own ammo and durability and keeps its Pick technique. Auto music follows the main gun. During ordinary fire, Use can still fire the offhand while the main gun cools.
 
-Listen for the low click and high hat. Both follow the same 100 BPM backing even if you tap early, late or skip a shot. With a 24-tick main gun and a 20- or 26-tick offhand, alternate every 600 ms. Switching hands keeps the pattern. Faster or slower pairs use repeating subdivisions or rests, so a 24-tick main and 32-tick offhand play main, off, main, rest.
+The rhythm follows the combined fire rate of both guns, rounded to whole beats. For example, pairing a 24-tick sniper with a 10-tick pistol gives one volley every two beats (1.2 seconds at 100 BPM). Both guns recover for the next window. Tapping early or late keeps the next beat in place. External cooldowns can still block a volley.
 
-A scored tap shortens that gun’s normal shot cooldown if needed to reach its next timing window. Other cooldowns still apply. A missed cue never queues a shot or moves the next beat.
+Both guns share a damage multiplier based on their estimated combined damage when holding Use, including the main hand winning simultaneous shots. With default settings, timed volleys add 5% to that estimate, plus 1% per stage and another 1% on a full-streak downbeat. This replaces the single-gun damage and wait bonuses. Actual damage depends on ammo, hit rate and weapon effects.
 
 Holding Use gives no further timing credit until a new tap. Two copies of the same item share a vanilla cooldown and a single cue. Gatlings and pairs containing a sustained, charged or burst gun use a two-beat gesture. Hold Use and press **Tap Beat** on the gold pulse.
 
@@ -86,39 +137,41 @@ Pack authors can add item IDs or nested tags to `data/sweet_charm_o_mine/tags/it
 
 `pick/alternate_picking.json` marks instant guns that handle their own alternating fire. The alternating gold and blue cues require two distinct tagged items. The tag also supplies Sweep through `pick/sweep.json`.
 
-### Resonance Tuning Fork
+## Resonance Tuning Fork
 
 Craft a fork with four iron ingots, an amethyst shard and a gold ingot. Hover over the fork to see which of your equipped accessories it can enhance. While wearing the fork, hover over compatible gear to see its bonus in aqua. Swapping the fork keeps the current song, bar and spent beats. Timers keep the duration they received when they started.
 
 | Accessory | Effect with one fork at default settings |
 |---|---|
-| Groove Metronome | With default settings the window expands from ±3 to ±4 ticks. Fast attacks keep a narrower window. Each duet cue accepts only its own hand. |
+| Groove Metronome | With default settings the window expands from ±3 to ±4 ticks. Fast attacks keep a narrower window. One duet tap covers both guns. |
 | Dunlop Pick | Power Chord and graze ranges grow by 20%. A graze gives two charges. Arpeggio recovers in 2.4 seconds after the riff. Shred harmonics gain 20% damage. Dash distance, the five-second riff and its 50% debt stay the same. |
 | Looper Pedal | Cooldown drops to 9.6 seconds. Recording length stays the same. |
 | Ghost Pocket Watch | Charges in 18 seconds. The first nonlethal hit swaps you with the ghost, which keeps firing from your old position. The next hit dismisses the ghost and starts the cooldown without moving you again. Both hits deal normal damage. A blocked destination preserves the swap. |
 | Tobacco Pipe | Smoke heals 2.4 HP, breaks pursuit for 2.4 seconds and extinguishes the wearer if a pursuer lost track of them. |
 | Cowboy Hat | Reserves charge 20% faster. |
 | Gunpowder Bag | Blast radius grows by 10%. At level one, the blast reaches 2.2 blocks. |
-| Portable High Voltage | The delay between shocks to one target falls by 20%. |
+| Portable High-Voltage Power | Repeat shocks take 20% less time, rounded to the nearest tick. Fresh rounds shock immediately. |
 | Magazine | The ammo-saving bonus rises to 24%, still subject to the cap. A saved shot cuts its cooldown by 30%. Each pair of consecutive saves on the same gun repairs one durability. |
 | Sniper Scope | The delay penalty falls to 16%. Headshots mark the target with Glowing for 3 seconds. |
 | Spurs | Recoil falls by 20%. Crouching on the ground prevents recoil. |
-| Bullet Shell Charm | After piercing a target, the same round inflicts Weakness on subsequent targets for 3 seconds. |
+| Bullet Shell Charm | Each penetration adds another 10% of initial damage, bringing the default bonus to 30% per target pierced. |
 | Shotgun Shells | Two pellets of one volley hitting the same target knock it back once. |
 | Ammo Belt | Switching ammo types during a firing sequence grants 1.5 seconds of Speed. |
-| Slime Charm | A round that has bounced inflicts Slowness for 2 seconds. |
+| Slime Gummy | A round that has bounced inflicts Slowness for 2 seconds. |
 | Ender Halo | A returning round grants 1.5 seconds of Resistance, at most once every 6 seconds. |
 | Lead Sinker | Crouch on the ground with a gun in either hand to halve incoming knockback. |
 | Colorful Cocktail | Hit with three distinct randomized ammo types within 5 seconds to gain 3 seconds of Regeneration. The next mix can start 5 seconds later. |
-| Gilded Coin | Intercept a hostile mob's projectile to recover 1 HP, at most once every 3 seconds. |
+| Gilded Silver Coin | Intercept a hostile mob's projectile to recover 1 HP, at most once every 3 seconds. |
 
-The fork leaves projectile count, damage, speed, size, piercing, bounce and orbit behavior unchanged. Set `resonanceBonus` and `resonanceWindow` independently under **Combat → Resonance Tuning Fork** or in the `[resonance_tuning_fork]` section of the common config. Blast radius and watch recharge use half the configured strength. Setting strength to zero disables the extra effects while leaving the timing setting independent.
+The fork leaves projectile count, initial damage, speed, size, pierce count, bounce and orbit behavior unchanged. Set `resonanceBonus` and `resonanceWindow` independently under **Combat → Resonance Tuning Fork** or in the `[resonance_tuning_fork]` section of the common config. Blast radius and watch recharge use half the configured strength. Setting strength to zero disables the extra effects while leaving the timing setting independent.
 
 **Tobacco Pipe** releases smoke on a nonlethal hit every 10 seconds. Mobs already targeting you within 8 blocks lose track of you for 2 seconds. Smoke gathers in front of their eyes. A note appears with the tuning fork. Those mobs can still target others, and new attackers can still spot you. Pipe Haze lasts 6 seconds independently. Adjust `pipeSmokeRadius` and `pipeSmokeSeconds` under `[tobacco_pipe]`.
 
-### Other accessory settings and combinations
+## Other accessory settings and combinations
 
-**Hell's Bell** tracks each attacker and target separately. Bullets, melee strikes and damage credited to you from explosions, electric shocks and notes share the same countdown. Hits still trigger your weapon and accessory effects. The target only registers a hit when the bell tolls, so armor, absorption and adaptive defenses apply once to the total. The toll uses its own non-projectile damage type, `sweet_charm_o_mine:hells_bell`. A red ripple spreads from the bell on impact.
+**Portable High-Voltage Power** shocks each enemy for 25% of each new round's damage. Simultaneous shocks combine the five strongest rounds into one hit per shooter and target. A lingering round pulses for 12.5% of its damage every 8 ticks. Each additional linked round adds 3.125 percentage points and cuts the interval by one tick, reaching 25% every 4 ticks at five rounds. A fresh hit restarts the pulse timer. Adjust `arcDamage`, `arcMaxScaleBullets` and `arcPulseInterval` under `[portable_high_voltage]`. Old `arcInterval` values of 20 and 60 migrate to 8. Other custom intervals carry over.
+
+**Hell's Bell** tracks each attacker and target separately. Bullets, melee strikes and damage credited to you from explosions, electric shocks and notes share the same countdown. Each hit keeps its damage source, hit effects, knockback and normal immunity rules. Armor, resistance and absorption apply to each hit. Only the resulting health loss waits for the toll. The toll does not trigger a second attack or consume new absorption. A lethal toll uses `sweet_charm_o_mine:hells_bell` for death attribution and can trigger a Totem of Undying. A red ripple spreads from the bell on impact.
 
 Wearing the **Resonance Tuning Fork** on the first hit extends the countdown by 66% (40 to 66 ticks by default, rounded to the nearest tick) and increases the combined damage by 6%. Changing gear leaves pending tolls intact. Set `bellDelay` under `[hells_bell]` to change the base interval in ticks. Craft the bell with a chain above a bell, two nether bricks beside the bell and magma cream underneath.
 
@@ -133,52 +186,14 @@ or **Pick + Groove + Looper** to replay a timed sweep or a chord.
 
 Try **Slime Gummy + Ender Halo + Shotgun Shells + Tobacco Pipe** to fill a ring of incendiary rounds. Each round regains its full bounce count once when it enters orbit, even if it used every bounce on the way. Floor and ceiling impacts still trigger ammo effects. After the last bounce the round circles at a steady height until it hits a hostile mob. A full ring replaces its oldest round on the next return. Removing the Ender Halo clears the ring.
 
-**Gilded Coin** lets flying rounds, orbiting rounds and instant shots from Spurs intercept incoming projectiles. The incoming projectile disappears silently. Your round triggers its block impact once at the point of contact and is spent, even with Slime Gummy. The Looper can record that impact.
+**Gilded Silver Coin** lets flying rounds, orbiting rounds and instant shots from Spurs intercept incoming projectiles. The incoming projectile disappears silently. Your round triggers its block impact once at the point of contact and is spent, even with Slime Gummy. The Looper can record that impact.
 
-### Configuration
+## Configuration
 
-Use Mods → Sweet Charm O' Mine → Config → Combat accessories, or edit
-`config/sweet_charm_o_mine-common.toml`. The server controls combat values.
-Connected clients can inspect them and change local zoom and ammo HUD options.
+Open **Mods → Sweet Charm O' Mine → Config**. The server controls combat values in `config/sweet_charm_o_mine-common.toml`. Connected clients can inspect these settings and adjust their own zoom, ammo overlay, beat indicators and audio. English and Simplified Chinese are included.
 
-### 🎒 Bullet Pocket System
-Different materials provide varying storage capacities:
+## Building and testing
 
-| Material | Capacity | Fireproof | Crafting Material |
-|----------|----------|-----------|-------------------|
-| Copper | 1x9 (9 slots) | ❌ | Copper Ingot |
-| Iron | 2x9 (18 slots) | ❌ | Iron Ingot |
-| Gold | 3x9 (27 slots) | ❌ | Gold Ingot |
-| Diamond | 4x9 (36 slots) | ❌ | Diamond |
-| Netherite | 5x9 (45 slots) | ✅ | Netherite Ingot |
+Use JDK 17 and the Gradle wrapper. Run `./gradlew build` on macOS or Linux, or `.\gradlew.bat build` on Windows. The mod JAR is written to `build/libs/`.
 
-## 📋 Requirements
-
-- **Minecraft**: 1.20.1
-- **Forge**: 47.3.0+
-- **Curios API**: 5.14.1+
-- **Cloth Config API**: 11.1.136+
-- **Guns Without Roses**: 2.4.0
-
-## 🎮 How to Use
-
-1. Equip a Sniper Scope in a Gear slot
-2. Hold a GWR gun in your main hand
-3. Press Z to cycle zoom modes: 4x → 8x → Off → 4x
-4. Sneak to activate the current zoom setting
-
-## 🌍 Localization Support
-
-- 🇨🇳 Simplified Chinese (zh_cn)
-- 🇺🇸 English (en_us)
-
-## 📦 Installation
-
-1. Ensure Minecraft 1.20.1 Forge is installed
-2. Install Curios API, Guns Without Roses and Cloth Config API
-3. Place this mod in your mods folder
-4. Launch the game and enjoy enhanced firearms experience!
-
----
-
-*Professional weapon accessories mod for firearm enthusiasts - Sweet Charm O' Mine*
+A normal build compiles the Forge tests. Run `./gradlew runGameTestServer -Pcompat=public` to execute them against public dependencies. See the [release checks](gradle/RELEASE.md) for the minimum, public and optional compatibility profiles.
