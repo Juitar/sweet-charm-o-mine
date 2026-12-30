@@ -7,9 +7,13 @@ import juitar.sweet_charm_o_mine.config.CombatConfig;
 import juitar.sweet_charm_o_mine.events.DamageEvents;
 import lykrast.gunswithoutroses.entity.BulletEntity;
 import lykrast.gunswithoutroses.registry.GWRItems;
+import net.mehvahdjukaar.dummmmmmy.common.TargetDummyEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -18,6 +22,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
@@ -27,7 +32,9 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import top.theillusivec4.curios.api.CuriosApi;
 
@@ -51,6 +58,43 @@ public class HellsBellTests {
         victim.invulnerableTime = 0;
         victim.hurt(source, amount);
         victim.setDeltaMovement(Vec3.ZERO);
+    }
+
+    // Infinite-health dummies count damage inside setHealth. Their health bar never drops.
+    private static float dummyDamage(TargetDummyEntity dummy) {
+        try {
+            var total = TargetDummyEntity.class.getDeclaredField("totalDamageTakenInCombat");
+            total.setAccessible(true);
+            return total.getFloat(dummy);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @GameTest(template = "range", batch = "bell_dummy")
+    public static void trainingDummyCountsOnlyTheToll(GameTestHelper test) {
+        var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
+        var dummy = new TargetDummyEntity(test.getLevel());
+        test.setBlock(5, 1, 6, Blocks.STONE);
+        dummy.setPos(test.absoluteVec(new Vec3(5.5, 2, 6.5)));
+        test.getLevel().addFreshEntity(dummy);
+        var bullet = new BulletEntity(test.getLevel(), p);
+        hit(dummy, p.damageSources().thrown(bullet, p), 7);
+        hit(dummy, p.damageSources().thrown(bullet, p), 5);
+        test.runAfterDelay(39, () -> test.assertTrue(dummy.isAlive() && dummy.hasInfiniteHealth()
+                && dummyDamage(dummy) == 0, "Dummy counted damage before the toll or was removed"));
+        test.runAfterDelay(40, () -> {
+            var entry = dummy.getLastEntry();
+            test.assertTrue(dummyDamage(dummy) == 12, "Expected dummy to count 12 at the toll, got " + dummyDamage(dummy));
+            test.assertTrue(dummy.getAnimationPosition(1) == 12, "Dummy did not register the combined impact");
+            test.assertTrue(entry != null && entry.source().is(HellsBell.TOLL) && entry.damage() == 12,
+                    "Dummy attributed the toll to a stale hit");
+        });
+        test.runAfterDelay(42, () -> {
+            test.assertTrue(dummyDamage(dummy) == 12, "Dummy counted the same toll twice");
+            dummy.discard();
+            test.succeed();
+        });
     }
 
     @GameTest(template = "range", batch = "bell")
@@ -103,7 +147,7 @@ public class HellsBellTests {
                 "Equipping the fork mid-window changed a pending toll"));
         test.runAfterDelay(65, () -> {
             ringing.hurt(p.damageSources().thrown(bullet, p), 5);
-            test.assertTrue(ringing.getHealth() == 100 && ringing.hurtTime == 0, "Resonant toll paid early");
+            test.assertTrue(ringing.getHealth() == 100 && ringing.hurtTime > 0, "Resonant toll paid early");
         });
         test.runAfterDelay(66, () -> {
             var source = ringing.getLastDamageSource();
@@ -154,17 +198,14 @@ public class HellsBellTests {
         });
         test.runAfterDelay(7, () -> {
             test.assertTrue(victim.getHealth() == 93, "Active window lost its original deadline");
-            // The only real attack was the 7-point toll. A weaker immediate hit is still on cooldown.
-            var other = shooter(test, GWRItems.ironGun.get());
-            victim.hurt(other.damageSources().playerAttack(other), 4);
-            test.assertTrue(victim.getHealth() == 93 && victim.invulnerableTime > 0,
-                    "The toll did not start normal hurt immunity");
+            test.assertTrue(victim.invulnerableTime > 0 && victim.invulnerableTime < 18,
+                    "The toll restarted the original hit's immunity");
             test.succeed();
         });
     }
 
     @GameTest(template = "range", batch = "bell")
-    public static void mitigationAndAbsorptionApplyOnce(GameTestHelper test) {
+    public static void eachHitSpendsArmorAndAbsorptionOnce(GameTestHelper test) {
         var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
         var victim = target(test, 4);
         var reference = target(test, 7);
@@ -173,20 +214,23 @@ public class HellsBellTests {
             target.setAbsorptionAmount(2);
         }
         var other = shooter(test, GWRItems.ironGun.get());
-        hit(reference, other.damageSources().playerAttack(other), 12);
+        hit(reference, other.damageSources().playerAttack(other), 6);
+        hit(reference, other.damageSources().playerAttack(other), 6);
         hit(victim, p.damageSources().playerAttack(p), 6);
         hit(victim, p.damageSources().playerAttack(p), 6);
-        test.assertTrue(victim.getHealth() == 100 && victim.getAbsorptionAmount() == 2
-                && reference.getHealth() < 100, "A stored hit spent absorption before the bell");
+        test.assertTrue(victim.getHealth() == 100 && victim.getAbsorptionAmount() == 0
+                && reference.getHealth() < 100, "Absorption must be spent on impact");
+        victim.setAbsorptionAmount(8);
+        victim.getAttribute(Attributes.ARMOR).setBaseValue(32);
         test.runAfterDelay(40, () -> {
             test.assertTrue(Math.abs(victim.getHealth() - reference.getHealth()) < .001
-                    && victim.getAbsorptionAmount() == 0, "Defenses must see one combined hit");
+                    && victim.getAbsorptionAmount() == 8, "Toll reapplied armor or spent fresh absorption");
             test.succeed();
         });
     }
 
     @GameTest(template = "range", batch = "bell")
-    public static void gunDoesNotClearAnExistingHurtTimer(GameTestHelper test) {
+    public static void gunKeepsItsNativeImmunityAndImpactBehavior(GameTestHelper test) {
         var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
         var mob = target(test, 5);
         mob.hurtTime = 4;
@@ -203,54 +247,158 @@ public class HellsBellTests {
         bullet.setDeltaMovement(0, 0, 4);
         bullet.tick();
         test.assertTrue(mob.getPersistentData().contains("scomHellsBell"), "GWR impact did not start a bell window");
-        test.assertTrue(mob.getHealth() == 100 && mob.hurtTime == 4 && mob.invulnerableTime == 14,
-                "A GWR round erased or refreshed the existing hurt timers");
+        test.assertTrue(mob.getHealth() == 100 && mob.hurtTime == 10 && mob.invulnerableTime == 20,
+                "A GWR hit did not run the native hurt path");
         test.runAfterDelay(40, () -> {
-            test.assertTrue(mob.getHealth() == 94 && mob.hurtTime > 0, "The stored GWR round never landed");
+            test.assertTrue(mob.getHealth() == 94 && mob.hurtTime == 0, "The stored GWR round never landed");
+            test.succeed();
+        });
+    }
+
+    // Isolate the global event counters from other tests firing live rounds in nearby structures.
+    @GameTest(template = "range", batch = "bell_events")
+    public static void eachHitKeepsItsEventsAndFinalAmount(GameTestHelper test) {
+        var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
+        var mob = target(test, 4);
+        int[] calls = new int[4];
+        Consumer<LivingAttackEvent> attack = event -> {
+            if (event.getEntity() == mob) calls[0]++;
+        };
+        Consumer<LivingHurtEvent> reduce = event -> {
+            // An adaptive defense halves the second hit and quarters the third.
+            if (event.getEntity() == mob) event.setAmount(event.getAmount() / (1 << calls[1]++));
+        };
+        Consumer<LivingDamageEvent> damage = event -> {
+            if (event.getEntity() != mob) return;
+            calls[2]++;
+            if (event.getSource().getDirectEntity() instanceof BulletEntity) calls[3]++;
+            event.setAmount(event.getAmount() + 1);
+        };
+        var bus = MinecraftForge.EVENT_BUS;
+        bus.addListener(EventPriority.NORMAL, false, LivingAttackEvent.class, attack);
+        bus.addListener(EventPriority.NORMAL, false, LivingHurtEvent.class, reduce);
+        bus.addListener(EventPriority.LOWEST, false, LivingDamageEvent.class, damage);
+        var bullet = new BulletEntity(test.getLevel(), p);
+        hit(mob, p.damageSources().thrown(bullet, p), 6);
+        hit(mob, p.damageSources().playerAttack(p), 6);
+        hit(mob, p.damageSources().indirectMagic(bullet, p), 6);
+        boolean immediate = calls[0] == 3 && calls[1] == 3 && calls[2] == 3 && calls[3] == 2
+                && mob.getHealth() == 100 && mob.getLastDamageSource().getDirectEntity() == bullet;
+        test.runAfterDelay(40, () -> {
+            bus.unregister(attack);
+            bus.unregister(reduce);
+            bus.unregister(damage);
+            test.assertTrue(immediate, "Original event counts, source or health were wrong on impact");
+            test.assertTrue(calls[0] == 3 && calls[1] == 3 && calls[2] == 3, "Unexpected attack/hurt/damage events: " + java.util.Arrays.toString(calls));
+            test.assertTrue(mob.getHealth() == 86.5F && mob.invulnerableTime == 0 && mob.hurtTime == 0,
+                    "Expected (6+1) + (3+1) + (1.5+1) damage without renewed immunity, HP=" + mob.getHealth());
+            test.assertTrue(mob.getLastDamageSource().is(HellsBell.TOLL), "Missing bell attribution");
             test.succeed();
         });
     }
 
     @GameTest(template = "range", batch = "bell")
-    public static void adaptiveDefenseOnlySeesTheToll(GameTestHelper test) {
+    public static void legacyDamageStaysSeparateFromResolvedHits(GameTestHelper test) {
+        var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
+        var victim = target(test, 4);
+        // Older saves contain raw damage. It must still consume defenses once at its old deadline.
+        var legacy = new CompoundTag();
+        legacy.putUUID("Owner", p.getUUID());
+        legacy.putLong("Due", test.getLevel().getGameTime() + 5);
+        legacy.putDouble("Amount", 8);
+        var pending = new ListTag();
+        pending.add(legacy);
+        victim.getPersistentData().put("scomHellsBell", pending);
+        hit(victim, p.damageSources().playerAttack(p), 4);
+        victim.setAbsorptionAmount(3);
+        test.runAfterDelay(6, () -> test.assertTrue(victim.getHealth() == 95 && victim.getAbsorptionAmount() == 0,
+                "Old raw damage did not settle separately through absorption"));
+        test.runAfterDelay(40, () -> {
+            test.assertTrue(victim.getHealth() == 91, "New hits merged with an unresolved pre-upgrade window");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "range", batch = "bell")
+    public static void canceledAndFullyAbsorbedHitsLeaveNoDebt(GameTestHelper test) {
         var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
         var mob = target(test, 4);
-        int[] calls = new int[3];
-        Consumer<LivingAttackEvent> attack = event -> {
-            if (event.getEntity() == mob) calls[0]++;
+        Consumer<LivingDamageEvent> cancel = event -> {
+            if (event.getEntity() == mob) event.setCanceled(true);
         };
-        Consumer<LivingHurtEvent> reduce = event -> {
-            // An adaptive defense halves the second hit and would quarter a third.
-            if (event.getEntity() == mob) event.setAmount(event.getAmount() / (1 << calls[1]++));
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.class, cancel);
+        try {
+            hit(mob, p.damageSources().playerAttack(p), 9);
+        } finally {
+            MinecraftForge.EVENT_BUS.unregister(cancel);
+        }
+        mob.setAbsorptionAmount(5);
+        hit(mob, p.damageSources().playerAttack(p), 5);
+        test.assertTrue(!mob.getPersistentData().contains("scomHellsBell") && mob.getHealth() == 100
+                && mob.getAbsorptionAmount() == 0, "A canceled or absorbed hit opened a window");
+        test.succeed();
+    }
+
+    @GameTest(template = "range", batch = "bell")
+    public static void playerHealthWaitsButAbsorptionDoesNot(GameTestHelper test) {
+        var p = shooter(test, GWRItems.ironGun.get(), HELLS_BELL.get());
+        // FakePlayer normally rejects every attack. Exercise the real Player.actuallyHurt override.
+        var victim = new net.minecraftforge.common.util.FakePlayer(test.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "bell-target")) {
+            @Override public boolean isInvulnerableTo(DamageSource source) { return false; }
+            @Override public boolean hurt(DamageSource source, float amount) {
+                actuallyHurt(source, amount);
+                return true;
+            }
         };
-        Consumer<LivingDamageEvent> damage = event -> {
-            if (event.getEntity() == mob) calls[2]++;
-        };
-        var bus = MinecraftForge.EVENT_BUS;
-        bus.addListener(EventPriority.NORMAL, false, LivingAttackEvent.class, attack);
-        bus.addListener(EventPriority.NORMAL, false, LivingHurtEvent.class, reduce);
-        bus.addListener(EventPriority.NORMAL, false, LivingDamageEvent.class, damage);
-        var bullet = new BulletEntity(test.getLevel(), p);
-        mob.hurt(p.damageSources().thrown(bullet, p), 6);
-        mob.hurt(p.damageSources().playerAttack(p), 6);
-        boolean quietAtStart = mob.hurtTime == 0 && mob.invulnerableTime == 0 && mob.getLastDamageSource() == null;
-        boolean[] quietBeforeToll = {false};
-        test.runAfterDelay(39, () -> {
-            mob.hurt(p.damageSources().indirectMagic(bullet, p), 6);
-            quietBeforeToll[0] = calls[0] == 0 && calls[1] == 0 && calls[2] == 0 && mob.getHealth() == 100
-                    && mob.hurtTime == 0 && mob.invulnerableTime == 0 && mob.getLastDamageSource() == null;
-        });
+        victim.setAbsorptionAmount(2);
+        victim.hurt(p.damageSources().playerAttack(p), 8);
+        test.assertTrue(victim.getHealth() == 20 && victim.getAbsorptionAmount() == 0, "Player impact bypassed delay");
         test.runAfterDelay(40, () -> {
-            bus.unregister(attack);
-            bus.unregister(reduce);
-            bus.unregister(damage);
-            test.assertTrue(quietAtStart && quietBeforeToll[0], "A stored hit triggered damage or hurt timers");
-            test.assertTrue(calls[0] == 1 && calls[1] == 1 && calls[2] == 1,
-                    "Expected exactly one attack, hurt and damage event at the toll");
-            test.assertTrue(mob.getHealth() == 82 && mob.invulnerableTime > 0 && mob.hurtTime > 0,
-                    "The 18-point toll must start normal hurt time and immunity exactly once");
-            test.assertTrue(mob.getLastDamageSource() != null && mob.getLastDamageSource().is(HellsBell.TOLL),
-                    "Missing bell attribution in the damage history");
+            HellsBell.tick(new LivingEvent.LivingTickEvent(victim));
+            test.assertTrue(victim.getHealth() == 14, "Expected exactly six deferred player damage");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "range", batch = "bell_cursium", timeoutTicks = 110)
+    public static void cursiumHeadshotSpawnsHalberdAndKeepsItsDamage(GameTestHelper test) {
+        if (!ModList.get().isLoaded("gwrexpansions") || !ModList.get().isLoaded("cataclysm")) {
+            test.succeed();
+            return;
+        }
+        var gun = ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse("gwrexpansions:cursium_sniper"));
+        var ammo = ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse("gwrexpansions:golden_bullet"));
+        var p = shooter(test, gun, HELLS_BELL.get());
+        p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(ammo, 8));
+        var mob = target(test, 5);
+        var shots = fire(test, p);
+        test.assertTrue(shots.size() == 1, "Expected one Cursium round");
+        var round = shots.get(0);
+        round.setDamage(5);
+        round.setPos(mob.getX(), mob.getEyeY(), mob.getZ() - 2);
+        round.setDeltaMovement(0, 0, 4);
+        float[] damage = {0, 0};
+        Consumer<LivingDamageEvent> observe = event -> {
+            if (event.getEntity() != mob || event.getSource().getEntity() != p) return;
+            if (event.getSource().getDirectEntity() == round) damage[0] += event.getAmount();
+            if (event.getSource().typeHolder().is(ResourceLocation.tryParse("cataclysm:maledictio_magicae")))
+                damage[1] += event.getAmount();
+        };
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.class, observe);
+        round.tick();
+        var halberd = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.tryParse("cataclysm:phantom_halberd"));
+        boolean spawned = !test.getLevel().getEntities(mob, mob.getBoundingBox().inflate(1),
+                e -> e.getType() == halberd).isEmpty();
+        boolean delayed = mob.getHealth() == 100 && damage[0] > 5;
+        boolean[] held = {false};
+        test.runAfterDelay(39, () -> held[0] = mob.getHealth() == 100 && damage[1] > 0);
+        test.runAfterDelay(95, () -> {
+            MinecraftForge.EVENT_BUS.unregister(observe);
+            test.assertTrue(spawned && delayed, "Missing Cursium headshot or phantom halberd");
+            test.assertTrue(held[0], "Headshot or halberd missed the first window");
+            test.assertTrue(Math.abs(mob.getHealth() - (100 - damage[0] - damage[1])) < .001,
+                    "Cursium damage mismatch: bullet=" + damage[0] + ", halberd=" + damage[1] + ", hp=" + mob.getHealth());
             test.succeed();
         });
     }

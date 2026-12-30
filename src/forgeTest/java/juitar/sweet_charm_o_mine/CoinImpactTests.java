@@ -154,7 +154,13 @@ public final class CoinImpactTests {
         round.addAdditionalSaveData(nbt);
         test.assertTrue(round.isRemoved() && arrow.isRemoved() && SlimeBounces.activeCount(p) == 0,
                 "The gummy round bounced or survived an interception");
-        test.assertTrue(nbt.getBoolean("ImpactTriggered"), "Lavapower entity impact was skipped");
-        test.succeed();
+        int expected = CombatTests.expectedJets(nbt);
+        var area = round.getBoundingBox().inflate(6);
+        test.runAfterDelay(6, () -> {
+            int jets = test.getLevel().getEntities((net.minecraft.world.entity.Entity) null, area,
+                    CombatTests::isFlameJet).size();
+            test.assertTrue(expected > 0 && jets == expected, "Expected one lava impact, got " + jets + " jets");
+            test.succeed();
+        });
     }
 }

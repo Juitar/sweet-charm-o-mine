@@ -126,14 +126,14 @@ public class BandTests {
                     "A shorter cooldown did not return to the original grid");
             var duet = new Groove(100, 24);
             duet.pair(100, 24, 28, 3);
-            duet.fitPair(102, 100, false);
+            duet.fitPair(102, false);
             var sync = new BandPacket.Sync(100, guidePacket(duet, -1, false));
             sync.encode(wire);
             var decoded = BandPacket.Sync.decode(wire);
             test.assertTrue(decoded.equals(sync) && !BeatGuide.at(decoded.state(), 101, 0).open()
                     && BeatGuide.at(decoded.state(), 102, 0).open() && duet.play(102)
-                    && duet.duet().main() == 124 && duet.duet().off() == 112,
-                    "Late main hand moved the reply or opened early");
+                    && duet.duet().next() == 124,
+                    "Late recovery moved the next volley or opened early");
         } finally {
             wire.release();
         }
@@ -166,30 +166,29 @@ public class BandTests {
     }
 
     @GameTest(template = "range")
-    public static void duetAnswersOnTheMainGrid(GameTestHelper test) {
-        for (int[] delays : new int[][]{{24, 20, 24, 24}, {24, 28, 24, 24}, {24, 32, 24, 48}, {24, 10, 24, 12},
-                {28, 24, 24, 24}, {32, 20, 48, 24}, {30, 36, 48, 48}, {6, 6, 12, 12}, {12, 24, 12, 24}}) {
+    public static void oneBeatForBothGuns(GameTestHelper test) {
+        for (int[] delays : new int[][]{{24, 20, 24}, {24, 28, 24}, {24, 10, 24}, {10, 24, 24},
+                {6, 6, 12}, {10, 10, 12}, {12, 24, 24}, {40, 40, 48}}) {
             var grid = new Groove(100, 24);
             grid.pair(100, delays[0], delays[1], 4);
             var stale = guidePacket(grid, -1, false);
-            int gap = Math.min(delays[2], delays[3]) / 2;
             var wire = new FriendlyByteBuf(Unpooled.buffer());
             try {
                 for (int t = 0; t <= 192; t++) {
                     grid.pair(100 + t, delays[0], delays[1], 4);
                     var state = guidePacket(grid, -1, false);
+                    wire.clear();
                     state.encode(wire);
                     var packet = BandPacket.decode(wire);
-                    test.assertTrue(packet.equals(state), "Lost a hand on the wire");
+                    test.assertTrue(packet.equals(state), "Lost shared cue on the wire");
                     var guide = BeatGuide.at(packet, 100 + t, 0);
-                    boolean main = t % delays[2] == 0, off = t % delays[3] == gap;
-                    test.assertTrue(!(main && off) && guide.open() == grid.inTime(100 + t)
-                            && BeatGuide.pulseAt(packet, 100 + t) == (main || off), "Bad window at " + t);
-                    if (main || off) {
+                    boolean tap = t % delays[2] == 0;
+                    test.assertTrue(guide.open() == grid.inTime(100 + t)
+                            && BeatGuide.pulseAt(packet, 100 + t) == tap, "Bad window at " + t);
+                    if (tap) {
                         var old = BeatGuide.at(stale, 100 + t, 0);
                         test.assertTrue(guide.target() == 100 + t && guide.duet().equals(old.duet())
-                                && guide.marker(packet, 0) == (main ? Duet.MAIN : Duet.OFF)
-                                && grid.play(100 + t), "Wrong hand at " + t);
+                                && guide.marker(packet, 0) == 0 && grid.play(100 + t), "Lost unison at " + t);
                     }
                 }
                 test.assertTrue(grid.level() == 4 && grid.start() == 100, "Lost bar or phase");
@@ -201,46 +200,48 @@ public class BandTests {
     }
 
     @GameTest(template = "range")
-    public static void duetNeverMergesOrCrossesHands(GameTestHelper test) {
-        var grid = new Groove(100, 24);
-        grid.pair(100, 24, 20, 3);
-        grid.fitPair(103, 0, false);
-        var packet = guidePacket(grid, -1, false);
-        test.assertTrue(!BeatGuide.at(packet, 102, 0).open() && grid.play(103)
-                && grid.next() == 112 && grid.duet().hands() == Duet.OFF, "Late main stole a reply");
-        grid.fitPair(127, 138, false);
-        test.assertTrue(grid.next() == 124 && grid.duet().hands() == Duet.MAIN
-                && grid.duet().after().next() == 136, "A cooldown moved the score");
-        var locked = guidePacket(grid, -1, false);
-        test.assertTrue(BeatGuide.pulseAt(locked, 124) && !BeatGuide.at(locked, 124, 0).open()
-                && !BeatGuide.pulseAt(locked, 127) && grid.play(127), "Late recovery repeated the pulse");
-        test.assertTrue(grid.next() == 136 && grid.play(138) && grid.play(145),
-                "A legal early or late shot moved the next window");
-        var spent = guidePacket(grid, 145, true);
-        test.assertTrue(spent.duet().pulseHand(148) == Duet.MAIN && BeatGuide.pulseAt(spent, 148)
-                && !BeatGuide.at(spent, 148, 0).open(), "An early shot erased or reopened the downbeat");
-        grid.advance(181);
-        test.assertTrue(grid.next() == 184 && grid.duet().hands() == Duet.OFF,
-                "A missed note moved the pattern");
+    public static void duetBalancesAgainstHeldUse(GameTestHelper test) {
+        for (double[] example : new double[][]{{24,20,12,14.4,22}, {24,16,12,6,17.5},
+                {24,10,12,6,20}, {10,24,6,12,20}, {24,26,12,9.6,100.0/6}}) {
+            var d = new Duet(0, Duet.period(example[0], example[1]), 0);
+            double scale = d.scale(example[0], example[1], example[2], example[3]);
+            double dps = 20 * scale * (example[2] + example[3]) / d.interval();
+            test.assertTrue(Math.abs(dps - example[4]) < .001, "Unexpected held Use budget " + dps);
+        }
         test.succeed();
     }
 
     @GameTest(template = "range")
-    public static void metronomePlacementsShareTheSameHands(GameTestHelper test) {
+    public static void duetKeepsTheDownbeat(GameTestHelper test) {
+        var grid = new Groove(100, 24);
+        grid.pair(100, 24, 20, 3);
+        grid.fitPair(103, false);
+        var packet = guidePacket(grid, -1, false);
+        test.assertTrue(!BeatGuide.at(packet, 102, 0).open() && grid.play(103)
+                && grid.next() == 124, "Late volley moved the downbeat");
+        grid.fitPair(138, false);
+        test.assertTrue(grid.next() == 148 && grid.play(145), "External lock moved the rhythm");
+        var spent = guidePacket(grid, 145, true);
+        test.assertTrue(BeatGuide.pulseAt(spent, 148) && !BeatGuide.at(spent, 148, 0).open(),
+                "An early shot erased or reopened the downbeat");
+        grid.advance(181);
+        test.assertTrue(grid.next() == 196, "A missed note moved the pattern");
+        test.succeed();
+    }
+
+    @GameTest(template = "range")
+    public static void metronomePlacementsShareOneCue(GameTestHelper test) {
         test.assertTrue(BeatHudMode.BOTH.lower && BeatHudMode.BOTH.crosshair
                 && BeatHudMode.LOWER_ONLY.lower && !BeatHudMode.LOWER_ONLY.crosshair
                 && !BeatHudMode.CROSSHAIR_ONLY.lower && BeatHudMode.CROSSHAIR_ONLY.crosshair
                 && !BeatHudMode.OFF.lower && !BeatHudMode.OFF.crosshair, "Invalid metronome display options");
         var grid = new Groove(100, 24);
-        var solo = BeatGuide.at(guidePacket(grid, -1, false), 100, 0);
-        test.assertTrue(solo.onSide(0, -1) && solo.onSide(0, 1), "Single cue lost its mirror");
         grid.pair(100, 24, 20, 3);
-        grid.fitPair(103, 0, false);
+        grid.fitPair(103, false);
         var packet = guidePacket(grid, -1, false);
         var guide = BeatGuide.at(packet, 102, .5F);
-        int lead = guide.marker(packet, 0), reply = guide.marker(packet, 1);
-        test.assertTrue(!guide.open() && guide.distance(0) == 0 && guide.onSide(lead, 1) && !guide.onSide(lead, -1)
-                && guide.onSide(reply, -1) && !guide.onSide(reply, 1), "Cooling hand moved the beat or crossed lanes");
+        test.assertTrue(!guide.open() && guide.distance(0) == 0 && guide.marker(packet, 0) == 0
+                && guide.marker(packet, 1) == 0, "The mirrored cue still requests a hand");
         test.succeed();
     }
 
@@ -353,10 +354,10 @@ public class BandTests {
         long pulse = 400;
         for (int i = 1; i <= 32; ++i) {
             long expected = 400 + Groove.BEAT * i;
-            pulse = BeatGuide.duetSample(pulse + Groove.BEAT, expected + (i % 3 - 1));
+            pulse = BeatGuide.duetSample(pulse + Groove.BEAT, expected + (i % 5 - 2));
             test.assertTrue(pulse == expected, "A jittery sync moved a duet pulse");
         }
-        test.assertTrue(BeatGuide.duetSample(400, 403) == 403 && BeatGuide.duetSample(400, 398) == 398,
+        test.assertTrue(BeatGuide.duetSample(400, 403) == 403 && BeatGuide.duetSample(400, 397) == 397,
                 "A real clock change failed to re-anchor the duet");
         var clock = new Groove(100, 24);
         clock.deferUntil(131, false);

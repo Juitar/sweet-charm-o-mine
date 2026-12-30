@@ -26,7 +26,9 @@ import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static juitar.sweet_charm_o_mine.CombatTests.*;
@@ -170,6 +172,31 @@ public final class ForkGearTests {
     }
 
     @GameTest(template = "range")
+    public static void forkBoostsOnlyPierceDamage(GameTestHelper test) {
+        test.assertTrue(CombatConfig.pierceCount.initial == 2 && CombatConfig.pierceBonus.initial == 20,
+                "Unexpected Bullet Shell Charm defaults");
+        for (boolean fork : new boolean[]{false, true}) {
+            var p = fork ? shooter(test, GWRItems.ironGun.get(), BULLET_SHELL_CHARM.get(), RESONANCE_TUNING_FORK.get())
+                    : shooter(test, GWRItems.ironGun.get(), BULLET_SHELL_CHARM.get());
+            int x = fork ? 7 : 3;
+            var targets = new LivingEntity[4];
+            for (int i = 0; i < targets.length; i++) targets[i] = test.spawn(EntityType.COW, x, 1, 3 + 2 * i);
+            var shot = fire(test, p).get(0);
+            shot.setPos(test.absoluteVec(new Vec3(x + .5, 2.1, 1)));
+            shot.setDeltaMovement(0, 0, 9);
+            shot.tick();
+            for (int i = 0; i < targets.length; i++) {
+                var target = targets[i];
+                double damage = target.getMaxHealth() - target.getHealth();
+                double expected = i == 3 ? 0 : 6 * (1 + i * (fork ? .30 : .20));
+                test.assertTrue(Math.abs(damage - expected) < 1e-4 && !target.hasEffect(MobEffects.WEAKNESS),
+                        "Piercing hit " + (i + 1) + " with fork=" + fork + " dealt " + damage + ", expected " + expected);
+            }
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "range")
     public static void separatePelletsAndPierceTargets(GameTestHelper test) {
         var p = shooter(test, GWRItems.ironGun.get(), RESONANCE_TUNING_FORK.get(), SHELL.get(), BULLET_SHELL_CHARM.get());
         var a = test.spawn(EntityType.COW, 4, 2, 7);
@@ -180,7 +207,7 @@ public final class ForkGearTests {
         test.assertTrue(!a.hasEffect(MobEffects.WEAKNESS) && a.getDeltaMovement().horizontalDistance() < .01,
                 "One pellet counted twice");
         impact(p, rounds.get(0), b);
-        test.assertTrue(b.hasEffect(MobEffects.WEAKNESS), "Missing post-pierce weakness");
+        test.assertTrue(!b.hasEffect(MobEffects.WEAKNESS), "Piercing still applied weakness");
         impact(p, rounds.get(1), a);
         var knockback = a.getDeltaMovement();
         impact(p, rounds.get(1), a);
@@ -261,13 +288,27 @@ public final class ForkGearTests {
     public static void cocktailNeedsThreeDifferentAmmoTypes(GameTestHelper test) {
         var p = shooter(test, GWRItems.ironGun.get(), COLORFUL_COCKTAIL.get(), RESONANCE_TUNING_FORK.get());
         var mob = test.spawn(EntityType.HUSK, 5, 2, 6);
-        for (var item : List.of(GWRItems.ironBullet.get(), GWRItems.ironBullet.get(),
-                GWRItems.blazeBullet.get(), GWRItems.amethystBullet.get())) {
-            var shot = fire(test, p).get(0);
-            shot.setItem(new ItemStack(item));
-            test.assertTrue(!p.hasEffect(MobEffects.REGENERATION), "Duplicate cocktail type counted twice");
-            impact(p, shot, mob);
-            shot.discard();
+        // Choose the projectile before it spawns. Changing its item afterwards does not
+        // change the projectile class or the impact handlers installed at spawn.
+        var original = CombatConfig.cocktailBlacklist.get();
+        var pool = Cocktail.eligibleBullets();
+        try {
+            for (var item : List.of(GWRItems.ironBullet.get(), GWRItems.ironBullet.get(),
+                    GWRItems.blazeBullet.get(), GWRItems.amethystBullet.get())) {
+                var blocked = new ArrayList<>(original);
+                for (var other : pool) {
+                    if (other != item) blocked.add(ForgeRegistries.ITEMS.getKey(other).toString());
+                }
+                CombatConfig.cocktailBlacklist.set(blocked);
+                var shot = fire(test, p).get(0);
+                test.assertTrue(shot.getPersistentData().getBoolean(Cocktail.CONVERTED_TAG)
+                        && shot.getItem().is(item), "Unexpected cocktail round for " + item);
+                test.assertTrue(!p.hasEffect(MobEffects.REGENERATION), "Duplicate cocktail type counted twice");
+                impact(p, shot, mob);
+                shot.discard();
+            }
+        } finally {
+            CombatConfig.cocktailBlacklist.set(original);
         }
         test.assertTrue(p.hasEffect(MobEffects.REGENERATION), "Three different cocktail types gave no regeneration");
         test.succeed();

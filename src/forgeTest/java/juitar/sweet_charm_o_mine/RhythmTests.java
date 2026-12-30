@@ -15,6 +15,8 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -35,7 +37,6 @@ import static net.minecraft.world.InteractionHand.*;
 @PrefixGameTestTemplate(false)
 public class RhythmTests {
     private static final BandInput PRESS = new BandInput(BandInput.Action.PRESS, 0, 0);
-    private static final BandInput OFF_PRESS = new BandInput(BandInput.Action.OFF_PRESS, 0, 0);
     private static final BandInput BEND = new BandInput(BandInput.Action.BEND, 0, 0);
 
     private static void use(FakePlayer p, InteractionHand hand) {
@@ -281,26 +282,22 @@ public class RhythmTests {
     }
 
     @GameTest(template = "range")
-    public static void localRecoveryChecksOnlyTheCuedHands(GameTestHelper test) {
+    public static void unisonRequiresBothLocalTimers(GameTestHelper test) {
         var sniper = GWRItems.diamondSniper.get();
         var shotgun = GWRItems.diamondShotgun.get();
         var p = duet(test, sniper, shotgun);
         var packet = Performance.state(p);
         long start = packet.start();
-        p.getCooldowns().addCooldown(sniper, 4);
         var recovery = new BeatGuide.Recovery();
-        var lead = recovery.guide(packet, start, .9f, p);
-        test.assertTrue(lead.duet().hands() == Duet.MAIN && !lead.open() && lead.distance(0) == 0
-                        && lead.target() == start && lead.distance(1) == BeatGuide.at(packet, start, .9f).distance(1),
-                "Ready offhand advertised a blocked main shot");
-        var off = recovery.guide(packet, start + 12, 0, p);
-        test.assertTrue(off.duet().hands() == Duet.OFF && off.open() && BeatGuide.pulseAt(packet, start + 12),
-                "Cooling main hand hid an independent offhand shot");
-        p.getCooldowns().addCooldown(shotgun, 1);
-        var blocked = recovery.guide(packet, start + 12, .99f, p);
-        test.assertTrue(!blocked.open() && blocked.distance(0) == 0 && !blocked.clickDue(start)
-                && BeatGuide.pulseAt(packet, start + 12),
-                "Offhand cue ignored its own cooldown");
+        for (var gun : List.of(sniper, shotgun)) {
+            p.getCooldowns().addCooldown(gun, 1);
+            var guide = recovery.guide(packet, start, .9f, p);
+            test.assertTrue(!guide.open() && guide.target() == start && !BeatUse.canPress(p, true)
+                    && BeatGuide.pulseAt(packet, start), "A local timer moved or unlocked the shared beat");
+            p.getCooldowns().tick();
+            test.assertTrue(recovery.guide(packet, start, 0, p).open() && BeatUse.canPress(p, true),
+                    "Shared beat remained locked after recovery");
+        }
         test.succeed();
     }
 
@@ -376,42 +373,75 @@ public class RhythmTests {
         }
     }
 
+    private static void verifyUnison(GameTestHelper test, FakePlayer p) {
+        var shots = rounds(p);
+        int main = 0, off = 0;
+        for (var b : shots) {
+            var tag = b.getPersistentData();
+            test.assertTrue(tag.getBoolean("scomOnBeat") && tag.getLong("scomBandTick") == p.level().getGameTime(),
+                    "Unscored or delayed barrel " + tag);
+            if (tag.getByte("scomTechnique") == Technique.POWER_CHORD.ordinal()) main++;
+            if (tag.getByte("scomTechnique") == Technique.ARPEGGIO.ordinal()) off++;
+            b.discard();
+        }
+        test.assertTrue(main == 1 && off == 4, "Expected one sniper and four pellets, got " + main + "/" + off);
+    }
+
     @GameTest(template = "range")
-    public static void mixedHandsShareOnlyTheBeat(GameTestHelper test) {
+    public static void mixedHandsPlayOneBeat(GameTestHelper test) {
         var p = duet(test, GWRItems.diamondSniper.get(), GWRItems.diamondShotgun.get());
         var first = Performance.state(p);
-        test.assertTrue(first.duet() != null && first.duet().hands() == Duet.MAIN, "Missing main beat");
+        test.assertTrue(first.duet() != null && first.spacing() == 24, "Missing shared downbeat");
         var hit = new LivingDamageEvent(p, p.damageSources().generic(), 8);
         Arpeggio.intercept(p, hit);
         test.assertTrue(hit.getAmount() == 4, "Offhand shotgun lost the riff");
+        int ammo = p.getInventory().getItem(8).getCount();
         for (int i = 0; i <= 72; ++i) {
             int t = i;
             test.runAfterDelay(t, () -> {
                 if (t > 0) tick(p);
-                if (t % 12 != 0) return;
-                boolean main = t % 24 == 0;
+                if (t % 24 != 0) return;
                 var band = Performance.state(p);
                 test.assertTrue(band.next() == first.start() + t && band.seed() == first.seed()
                         && band.backing().equals(first.backing()), "Duet lost the beat at " + t);
-                // Exercise Use for the first pair, then use the dedicated offhand key for later replies.
-                if (t <= 12) {
-                    var action = BeatUse.press(p, true);
-                    test.assertTrue(action == (main ? BandInput.Action.PRESS : BandInput.Action.OFF_PRESS)
-                            && BeatUse.filter(p, MAIN_HAND) == (main ? null : InteractionResult.PASS)
-                            && BeatUse.filter(p, OFF_HAND) == null, "Use selected or blocked the wrong gun at " + t);
-                    Performance.input(p, new BandInput(action, 0, 0));
-                } else {
-                    Performance.input(p, main ? PRESS : OFF_PRESS);
-                }
-                use(p, main ? MAIN_HAND : OFF_HAND);
-                verifyVolley(test, p, main ? Technique.POWER_CHORD : Technique.ARPEGGIO, true);
-                if (t == 12) test.assertTrue(BeatUse.press(p, true) == null
-                        && BeatUse.filter(p, OFF_HAND) == InteractionResult.PASS, "Both cooling guns accepted another tap");
+                test.assertTrue(BeatUse.canPress(p, true), "Both guns should be ready");
+                Performance.input(p, PRESS);
+                use(p, MAIN_HAND);
+                verifyUnison(test, p);
+                test.assertTrue(!BeatUse.canPress(p, true) && BeatUse.filter(p, MAIN_HAND) == InteractionResult.PASS
+                        && BeatUse.filter(p, OFF_HAND) == InteractionResult.PASS, "Another tap slipped through");
                 test.assertTrue(p.getMainHandItem().getDamageValue() == 1 + t / 24
-                        && p.getOffhandItem().getDamageValue() == (t + 12) / 24, "Wrong barrel at " + t);
+                        && p.getOffhandItem().getDamageValue() == 1 + t / 24
+                        && p.getInventory().getItem(8).getCount() == ammo - 2 * (1 + t / 24), "Wrong cost at " + t);
             });
         }
         test.runAfterDelay(73, test::succeed);
+    }
+
+    @GameTest(template = "range")
+    public static void unisonBothHitsReachOneTarget(GameTestHelper test) {
+        var p = shooter(test, GWRItems.diamondSniper.get(), GROOVE.get());
+        p.getInventory().setItem(8, p.getOffhandItem());
+        p.setItemInHand(OFF_HAND, new ItemStack(GWRItems.diamondShotgun.get()));
+        Performance.update(p);
+        Performance.input(p, PRESS);
+        use(p, MAIN_HAND);
+        var shots = rounds(p);
+        test.assertTrue(shots.size() == 5, "Missing rounds in unison");
+        var target = test.spawn(EntityType.IRON_GOLEM, 5, 2, 6);
+        target.setNoAi(true);
+        target.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        double expected = target.getHealth();
+        // Converge real pellets below the head. Do not reset immunity between impacts.
+        for (var shot : shots) {
+            expected -= shot.getDamage();
+            shot.setPos(target.getX(), target.getY() + .7, target.getZ() - 2);
+            shot.setDeltaMovement(0, 0, 4);
+            shot.tick();
+        }
+        test.assertTrue(Math.abs(target.getHealth() - expected) < .001,
+                "Same-tick impacts lost damage, expected health " + expected + " got " + target.getHealth());
+        test.succeed();
     }
 
     @GameTest(template = "range")
@@ -468,24 +498,21 @@ public class RhythmTests {
         long start = Performance.state(p).start();
         int window = Performance.state(p).window();
         // Press at the late edge, then return to center, then try both edges in succession.
-        int[] taps = {window, 12 + window, 24, 36, 48 + window, 60 + window, 72 - window, 84 - window, 96};
+        int[] taps = {window, 24, 48 + window, 72 - window, 96};
         for (int i = 1; i <= 96; ++i) {
             int t = i;
             test.runAfterDelay(t, () -> {
                 tick(p);
                 for (int j = 0; j < taps.length; ++j) {
                     if (t != taps[j]) continue;
-                    boolean main = j % 2 == 0;
-                    var hand = main ? MAIN_HAND : OFF_HAND;
                     var state = Performance.state(p);
                     var guide = BeatGuide.forPlayer(state, start + t, 0, p);
-                    test.assertTrue(guide.open() && guide.target() == start + 12L * j
-                            && !p.getCooldowns().isOnCooldown(p.getItemInHand(hand).getItem()),
+                    test.assertTrue(guide.open() && guide.target() == start + 24L * j && BeatUse.canPress(p, true),
                             "A legal tap jammed or shifted at " + t + " " + state.duet());
-                    Performance.input(p, main ? PRESS : OFF_PRESS);
-                    use(p, hand);
-                    verifyVolley(test, p, main ? Technique.POWER_CHORD : Technique.ARPEGGIO, true);
-                    test.assertTrue(Performance.state(p).next() == start + 12L * (j + 1),
+                    Performance.input(p, PRESS);
+                    use(p, MAIN_HAND);
+                    verifyUnison(test, p);
+                    test.assertTrue(Performance.state(p).next() == start + 24L * (j + 1),
                             "Volley changed the following beat");
                 }
             });
@@ -499,21 +526,15 @@ public class RhythmTests {
         var start = Performance.state(p).start();
         Performance.input(p, PRESS);
         use(p, MAIN_HAND);
-        rounds(p).forEach(Entity::discard);
+        verifyUnison(test, p);
         p.getCooldowns().addCooldown(p.getMainHandItem().getItem(), 36);
         Performance.update(p);
-        var grid = Performance.state(p).duet();
-        test.assertTrue(grid.main() == start + 48 && grid.off() == start + 12, "Cooldown shifted the other hand");
+        test.assertTrue(Performance.state(p).next() == start + 48, "External cooldown failed to skip the cue");
         for (int i = 1; i <= 48; i++) {
             int t = i;
             test.runAfterDelay(t, () -> {
                 tick(p);
-                if (t == 12 || t == 36) {
-                    Performance.input(p, OFF_PRESS);
-                    use(p, OFF_HAND);
-                    verifyVolley(test, p, Technique.ARPEGGIO, true);
-                    test.assertTrue(Performance.state(p).duet().main() == start + 48, "Reply moved the main beat");
-                } else if (t == 24) {
+                if (t == 24) {
                     Performance.input(p, PRESS);
                     use(p, MAIN_HAND);
                     test.assertTrue(rounds(p).isEmpty(), "Played before ready");
@@ -522,7 +543,7 @@ public class RhythmTests {
                             "Blocked beat fired automatically or broke the streak");
                     Performance.input(p, PRESS);
                     use(p, MAIN_HAND);
-                    verifyVolley(test, p, Technique.POWER_CHORD, true);
+                    verifyUnison(test, p);
                     test.succeed();
                 }
             });
@@ -530,24 +551,25 @@ public class RhythmTests {
     }
 
     @GameTest(template = "range")
-    public static void wrongHandCannotClaimTheBeat(GameTestHelper test) {
-        for (var input : List.of(PRESS, OFF_PRESS)) {
-            var p = duet(test, GWRItems.diamondSniper.get(), GWRItems.diamondShotgun.get());
-            var first = Performance.state(p);
-            Performance.input(p, input);
-            test.assertTrue(rounds(p).isEmpty(), "Press packet fired without a vanilla use");
-            use(p, OFF_HAND);
-            verifyVolley(test, p, Technique.ARPEGGIO, false);
-            test.assertTrue(!Performance.state(p).good() && Performance.state(p).next() == first.next(),
-                    "Wrong hand consumed the downbeat");
-            Performance.input(p, PRESS);
-            use(p, MAIN_HAND);
-            verifyVolley(test, p, Technique.POWER_CHORD, true);
-        }
+    public static void unisonCannotTransferOrQueue(GameTestHelper test) {
         var p = duet(test, GWRItems.diamondSniper.get(), GWRItems.diamondShotgun.get());
-        Performance.input(p, OFF_PRESS);
+        Performance.input(p, PRESS);
+        test.assertTrue(rounds(p).isEmpty(), "Press packet fired without a vanilla use");
+        use(p, OFF_HAND);
+        verifyVolley(test, p, Technique.ARPEGGIO, false);
+        Performance.input(p, PRESS);
         use(p, MAIN_HAND);
         verifyVolley(test, p, Technique.POWER_CHORD, false);
+        var swapped = duet(test, GWRItems.diamondSniper.get(), GWRItems.diamondShotgun.get());
+        Performance.input(swapped, PRESS);
+        swapped.setItemInHand(OFF_HAND, swapped.getOffhandItem().copy());
+        use(swapped, MAIN_HAND);
+        verifyVolley(test, swapped, Technique.POWER_CHORD, false);
+        var dry = duet(test, GWRItems.diamondSniper.get(), GWRItems.diamondShotgun.get());
+        dry.getInventory().setItem(8, ItemStack.EMPTY);
+        Performance.input(dry, PRESS);
+        use(dry, MAIN_HAND);
+        test.assertTrue(rounds(dry).isEmpty() && !Performance.state(dry).good(), "Dry fire earned a duet");
         test.succeed();
     }
 

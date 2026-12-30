@@ -8,20 +8,28 @@ import juitar.sweet_charm_o_mine.network.BandInput;
 import lykrast.gunswithoutroses.registry.GWRItems;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.KeybindContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 import top.theillusivec4.curios.api.CuriosApi;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Function;
 
@@ -31,9 +39,58 @@ import static juitar.sweet_charm_o_mine.registry.SweetCharmItems.*;
 @GameTestHolder(SweetCharm.MODID)
 @PrefixGameTestTemplate(false)
 public class ResonanceTests {
+    @GameTest(template = "range", batch = "gear_tooltips")
+    public static void pickHintsFollowHoveredGun(GameTestHelper test) {
+        var player = shooter(test, GWRItems.ironGun.get());
+        var slots = CuriosApi.getCuriosInventory(player).orElseThrow(IllegalStateException::new);
+        String prefix = "tooltip.sweet_charm_o_mine.dunlop_pick.";
+        // GWR's own appendHoverText reads Screen.hasShiftDown(), which is client-only.
+        Function<ItemStack, List<Component>> hints = stack ->
+                ForgeEventFactory.onItemTooltip(stack, player, new ArrayList<>(List.of(stack.getHoverName())),
+                                TooltipFlag.Default.NORMAL).getToolTip().stream()
+                        .filter(c -> c.getContents() instanceof TranslatableContents t && t.getKey().startsWith(prefix))
+                        .toList();
+        var sniper = new ItemStack(GWRItems.diamondSniper.get());
+        test.assertTrue(hints.apply(sniper).isEmpty(), "Gun showed a technique without the pick");
+        slots.setEquippedCurio("gear", 0, new ItemStack(DUNLOP_PICK.get()));
+        test.assertTrue(hints.apply(player.getOffhandItem()).isEmpty(), "Ammo showed a gun technique");
+        var guns = new LinkedHashMap<String, ItemStack>();
+        guns.put("power_chord", sniper);
+        guns.put("sweep", new ItemStack(GWRItems.diamondGatling.get()));
+        guns.put("arpeggio", new ItemStack(GWRItems.diamondShotgun.get()));
+        var gatling = ForgeRegistries.ITEMS.getValue(ResourceLocation.tryParse("gwrexpansions:ignitium_gatling"));
+        if (gatling != null && gatling != Items.AIR) guns.put("shred", new ItemStack(gatling));
+        guns.forEach((name, stack) -> {
+            var lines = hints.apply(stack);
+            test.assertTrue(lines.size() == 1 && lines.get(0).getContents() instanceof TranslatableContents t
+                    && t.getKey().equals(prefix + name) && !lines.get(0).getString().contains(prefix)
+                    && !lines.get(0).getString().contains("$s"), "Wrong hovered gun hint for " + name + ": " + lines);
+        });
+        int every = CombatConfig.pickHitsPerChord.count();
+        try {
+            CombatConfig.pickHitsPerChord.set(0);
+            var line = hints.apply(sniper).get(0);
+            test.assertTrue(line.getSiblings().stream().anyMatch(c -> c.getContents() instanceof TranslatableContents t
+                    && t.getKey().equals(prefix + "power_chord.directional")), "Disabled radial wave still advertised");
+        } finally {
+            CombatConfig.pickHitsPerChord.set(every);
+        }
+        slots.setEquippedCurio("gear", 0, ItemStack.EMPTY);
+        test.assertTrue(hints.apply(sniper).isEmpty(), "Gun kept a technique after removing the pick");
+        test.succeed();
+    }
+
     @GameTest(template = "range")
     public static void shortGearHintsFollowEquipment(GameTestHelper test) {
         var p = shooter(test, GWRItems.ironGun.get(), GROOVE.get(), TABACCO_PIPE.get(), TABACCO_PIPE.get(), SHELL.get());
+        var scope = new ItemStack(SNIPER_SCOPE.get());
+        test.assertTrue(scope.getTooltipLines(p, TooltipFlag.Default.NORMAL).stream().anyMatch(line ->
+                        line.getContents() instanceof TranslatableContents text
+                                && text.getKey().equals("tooltip.sweet_charm_o_mine.sniper_scope.desc")
+                                && text.getArgs().length == 1 && text.getArgs()[0] instanceof Component key
+                                && key.getContents() instanceof KeybindContents binding
+                                && binding.getName().equals("key.sweet_charm_o_mine.toggle_sniper_zoom")),
+                "Scope tooltip must use the rebindable zoom key even before equipping");
         var slots = CuriosApi.getCuriosInventory(p).orElseThrow(IllegalStateException::new);
         var fork = new ItemStack(RESONANCE_TUNING_FORK.get());
         var pick = new ItemStack(DUNLOP_PICK.get());
@@ -61,6 +118,48 @@ public class ResonanceTests {
                 "Only compatible gear should show the extra hint while wearing a fork");
         slots.setEquippedCurio("gear", 2, ItemStack.EMPTY);
         test.assertTrue(hints.apply(pick).size() == 1, "Unequipping left a stale bonus");
+        test.succeed();
+    }
+
+    @GameTest(template = "range", batch = "gear_tooltips")
+    public static void gearHintsFollowSettings(GameTestHelper test) {
+        var p = shooter(test, GWRItems.ironGun.get());
+        Function<ItemStack, List<String>> hints = stack -> stack.getTooltipLines(p, TooltipFlag.Default.NORMAL)
+                .stream().filter(c -> c.getContents() instanceof TranslatableContents t
+                        && t.getKey().startsWith("tooltip.sweet_charm_o_mine."))
+                .map(c -> c.getString()).toList();
+        var charm = new ItemStack(BULLET_SHELL_CHARM.get());
+        var hat = new ItemStack(COWBOY_HAT.get());
+        int capacity = CombatConfig.reserveCapacity.count();
+        int count = CombatConfig.pierceCount.count();
+        double bonus = CombatConfig.pierceBonus.get();
+        double range = CombatConfig.spursRange.get();
+        try {
+            CombatConfig.spursRange.set(42.5);
+            var spurs = hints.apply(new ItemStack(SPURS.get()));
+            test.assertTrue(spurs.size() == 1 && spurs.get(0).contains("42.5"), "Spurs hint ignored range: " + spurs);
+            CombatConfig.reserveCapacity.set(7);
+            CombatConfig.pierceCount.set(4);
+            CombatConfig.pierceBonus.set(12.5);
+            var reserve = hints.apply(hat);
+            var pierce = hints.apply(charm);
+            test.assertTrue(reserve.size() == 1 && reserve.get(0).contains("7")
+                            && pierce.size() == 1 && pierce.get(0).contains("4") && pierce.get(0).contains("12.5%"),
+                    "Gear hints ignored live limits or fractional percentages: " + reserve + pierce);
+            CuriosApi.getCuriosInventory(p).orElseThrow(IllegalStateException::new)
+                    .setEquippedCurio("gear", 0, new ItemStack(RESONANCE_TUNING_FORK.get()));
+            var resonant = hints.apply(charm);
+            test.assertTrue(resonant.size() == 2 && resonant.get(1).contains("10%"), "Missing fork pierce boost");
+            CombatConfig.pierceCount.set(0);
+            var disabled = hints.apply(charm);
+            test.assertTrue(disabled.size() == 1 && !disabled.get(0).equals(pierce.get(0))
+                    && !disabled.get(0).contains("tooltip."), "Disabled piercing still advertised a bonus");
+        } finally {
+            CombatConfig.spursRange.set(range);
+            CombatConfig.reserveCapacity.set(capacity);
+            CombatConfig.pierceCount.set(count);
+            CombatConfig.pierceBonus.set(bonus);
+        }
         test.succeed();
     }
 
@@ -92,7 +191,7 @@ public class ResonanceTests {
             var duet = new Groove(0, 24, 1);
             duet.pair(0, 24, 28, 1);
             duet.pair(3, 24, 28, 3);
-            test.assertTrue(duet.play(3) && duet.next() == 12, "Widening used the old duet window for one tick");
+            test.assertTrue(duet.play(3) && duet.next() == 24, "Widening used the old duet window for one tick");
         } finally {
             CombatConfig.grooveWindow.set(original);
         }

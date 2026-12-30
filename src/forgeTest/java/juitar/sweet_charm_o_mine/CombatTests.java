@@ -91,6 +91,31 @@ public class CombatTests {
     }
 
     @GameTest(template = "range")
+    public static void rejectInvalidPacketSizes(GameTestHelper test) {
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buffer.writeVarInt(1);
+            buffer.writeVarInt(32);
+            try {
+                juitar.sweet_charm_o_mine.network.ArcPacket.decode(buffer);
+                test.fail("Accepted an incomplete arc list");
+            } catch (io.netty.handler.codec.DecoderException expected) {
+                buffer.clear();
+            }
+            for (double value : CombatConfig.snapshot()) buffer.writeDouble(value);
+            buffer.writeVarInt(CombatConfig.ALL_LISTS.size() + 1);
+            try {
+                CombatSettingsPacket.decode(buffer);
+                test.fail("Accepted the wrong settings schema");
+            } catch (io.netty.handler.codec.DecoderException expected) {
+                test.succeed();
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @GameTest(template = "range")
     public static void pelletDamageAndHeadshots(GameTestHelper test) {
         var player = shooter(test, GWRItems.ironGun.get(), SHELL.get(), SNIPER_SCOPE.get());
         var bullets = fire(test, player);
@@ -171,8 +196,8 @@ public class CombatTests {
         bullet.setPos(test.absoluteVec(new Vec3(5.5, 2.1, 2)));
         bullet.setDeltaMovement(0, 0, 9);
         bullet.tick();
-        test.assertTrue(Math.abs(a.getHealth() - 4) < 1e-4 && Math.abs(b.getHealth() - 2.2) < 1e-4,
-                "Expected 6 then 7.8 damage, health was " + a.getHealth() + ", " + b.getHealth());
+        test.assertTrue(Math.abs(a.getHealth() - 4) < 1e-4 && Math.abs(b.getHealth() - 2.8) < 1e-4,
+                "Expected 6 then 7.2 damage, health was " + a.getHealth() + ", " + b.getHealth());
         test.assertTrue(c.getHealth() == c.getMaxHealth() && bullet.isRemoved(), "Wall did not stop the bullet");
         test.succeed();
     }
@@ -326,13 +351,13 @@ public class CombatTests {
         var player = shooter(test, GWRItems.ironGun.get(), BULLET_SHELL_CHARM.get());
         player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(GWRItems.amethystBullet.get(), 6));
         var shot = (PiercingBulletEntity) fire(test, player).get(0);
-        test.assertTrue(shot.getPierce() == 5, "Native piercing count was replaced");
+        test.assertTrue(shot.getPierce() == 4, "Native piercing count was replaced");
         var a = test.spawn(EntityType.COW, 5, 1, 4);
         var b = test.spawn(EntityType.COW, 5, 1, 6);
         shot.setPos(test.absoluteVec(new Vec3(5.5, 2.1, 2)));
         shot.setDeltaMovement(0, 0, 6);
         shot.tick();
-        test.assertTrue(Math.abs(a.getHealth() - 4) < 1e-4 && Math.abs(b.getHealth() - 2.2) < 1e-4,
+        test.assertTrue(Math.abs(a.getHealth() - 4) < 1e-4 && Math.abs(b.getHealth() - 2.8) < 1e-4,
                 "Native piercing ammo lost the charm bonus");
         shot.discard();
         test.succeed();
@@ -558,6 +583,15 @@ public class CombatTests {
         test.succeed();
     }
 
+    static int expectedJets(CompoundTag state) {
+        // The original X/+ pattern counts jets per arm. The newer radial wave stores a total.
+        return state.getInt("JetCount") * (state.contains("WaveRadius") ? 1 : 4);
+    }
+
+    static boolean isFlameJet(Entity entity) {
+        return entity.getClass().getSimpleName().equals("Flame_Jet_Entity");
+    }
+
     @GameTest(template = "range", batch = "lava", timeoutTicks = 140)
     public static void gummyLavapowerImpacts(GameTestHelper test) {
         if (!ModList.get().isLoaded("gwrexpansions") || !ModList.get().isLoaded("cataclysm")) {
@@ -570,12 +604,12 @@ public class CombatTests {
         var bullet = fire(test, player).get(0);
         var state = new CompoundTag();
         bullet.addAdditionalSaveData(state);
-        int expected = state.getInt("JetCount");
+        int expected = expectedJets(state);
         test.assertTrue(expected > 0, "Expected lava ammo with flame jets enabled");
         var origin = test.absoluteVec(new Vec3(5.5, 2.3, 5.5));
         bullet.setPos(origin);
         bullet.setDeltaMovement(0, -1, 0);
-        var area = bullet.getBoundingBox().inflate(4);
+        var area = bullet.getBoundingBox().inflate(6);
         var seen = new java.util.HashSet<Integer>();
         // Let the actual projectile fall back onto the same floor. GWRE merges nearby impacts
         // for two ticks before spawning its jets, some of which outlive the next landing.
@@ -583,7 +617,7 @@ public class CombatTests {
             int landing = i + 1;
             test.runAfterDelay(6 + 13 * i, () -> {
                 var jets = test.getLevel().getEntities((Entity) null, area,
-                        e -> e.getPersistentData().getBoolean("GWRELavaPowerJet"));
+                        CombatTests::isFlameJet);
                 long fresh = jets.stream().filter(e -> seen.add(e.getId())).count();
                 test.assertTrue(fresh == expected,
                         "Landing " + landing + " spawned " + fresh + " new lava jets, expected " + expected);
@@ -1162,10 +1196,83 @@ public class CombatTests {
         test.succeed();
     }
 
+    private static void voltageTick(GameTestHelper test) {
+        HighVoltage.tick(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER,
+                TickEvent.Phase.END, test.getLevel(), () -> false));
+    }
+
+    @GameTest(template = "range", batch = "voltage")
+    public static void voltageFreshRoundsAndRepeatedField(GameTestHelper test) {
+        var owner = shooter(test, GWRItems.ironGun.get(), PORTABLE_HIGH_VOLTAGE.get());
+        var mob = test.spawn(EntityType.HUSK, 5, 2, 5);
+        mob.setNoAi(true);
+        mob.invulnerableTime = 13;
+        Vec3 center = mob.getBoundingBox().getCenter();
+        var rounds = new ArrayList<BulletEntity>();
+        for (int i = 0; i < 6; i++) {
+            var b = new BulletEntity(test.getLevel(), owner);
+            b.setDamage(i + 1);
+            b.setPos(center.add(-1 + i * .25, 0, 1.6));
+            b.setOldPosAndRot();
+            b.setDeltaMovement(.12, 0, 0);
+            test.getLevel().addFreshEntity(b);
+            rounds.add(b);
+        }
+        float hp = mob.getHealth();
+        voltageTick(test);
+        test.assertTrue(mob.invulnerableTime == 13, "Shock replaced an unrelated immunity timer");
+        test.assertTrue(Math.abs(hp - mob.getHealth() - 5) < .01, "Should sum 25% of 6+5+4+3+2");
+        test.runAfterDelay(1, () -> {
+            var b = new BulletEntity(test.getLevel(), owner);
+            b.setDamage(8);
+            b.setPos(center.add(0, 0, -1.5));
+            b.setOldPosAndRot();
+            test.getLevel().addFreshEntity(b);
+            voltageTick(test);
+            b.discard();
+            test.assertTrue(Math.abs(hp - mob.getHealth() - 7) < .01, "Fresh round was gated by the previous volley");
+        });
+        test.runAfterDelay(4, () -> {
+            voltageTick(test);
+            test.assertTrue(Math.abs(hp - mob.getHealth() - 7) < .01, "Excess pellets or early pulse");
+        });
+        test.runAfterDelay(5, () -> {
+            voltageTick(test);
+            test.assertTrue(Math.abs(hp - mob.getHealth() - 8.5) < .01, "Expected one 25% repeat after four ticks");
+            rounds.forEach(Entity::discard);
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "range", batch = "voltage")
+    public static void voltageFinalSegmentStopsAtWall(GameTestHelper test) {
+        var owner = shooter(test, GWRItems.ironGun.get(), PORTABLE_HIGH_VOLTAGE.get());
+        var nearby = test.spawn(EntityType.HUSK, 4, 2, 5);
+        var behind = test.spawn(EntityType.HUSK, 8, 2, 5);
+        nearby.setNoAi(true);
+        behind.setNoAi(true);
+        for (int y = 1; y <= 4; y++) test.setBlock(new BlockPos(7, y, 5), Blocks.STONE);
+        var b = new BulletEntity(test.getLevel(), owner);
+        b.setPos(test.absoluteVec(new Vec3(1.5, 2.9, 5.5)));
+        b.setOldPosAndRot();
+        b.setDeltaMovement(9, 0, 0);
+        b.setDamage(8);
+        // Move the first victim off the direct line but keep it inside the shock radius.
+        nearby.setPos(nearby.position().add(0, 0, 1.5));
+        test.getLevel().addFreshEntity(b);
+        b.tick();
+        test.assertTrue(b.isRemoved(), "The test round did not hit the wall");
+        voltageTick(test);
+        test.assertTrue(Math.abs(nearby.getMaxHealth() - nearby.getHealth() - 2) < .01,
+                "Final flight segment disappeared with the round");
+        test.assertTrue(behind.getHealth() == behind.getMaxHealth(), "Shock reached through the wall");
+        test.succeed();
+    }
+
     @GameTest(template = "range")
     public static void portableHighVoltageShocksHostile(GameTestHelper test) {
-        test.assertTrue(CombatConfig.arcInterval.count() == 60,
-                "Expected default arcInterval of 60 ticks, got " + CombatConfig.arcInterval.count());
+        test.assertTrue(CombatConfig.arcInterval.initial == 8,
+                "Expected an 8-tick base pulse interval, got " + CombatConfig.arcInterval.initial);
         var player = shooter(test, GWRItems.ironGun.get(), PORTABLE_HIGH_VOLTAGE.get());
         var z1 = test.spawn(EntityType.ZOMBIE, 5, 2, 5);
         z1.setNoAi(true);
@@ -1185,15 +1292,13 @@ public class CombatTests {
             test.getLevel().addFreshEntity(b1);
 
             float hp1 = z1.getHealth();
-            HighVoltage.tick(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER,
-                    TickEvent.Phase.END, test.getLevel(), () -> false));
+            voltageTick(test);
             float singleDmg = hp1 - z1.getHealth();
             test.assertTrue(Math.abs(singleDmg - 2.5F) < 0.05F,
                     "Single bullet path shock expected 2.5 damage, got " + singleDmg);
 
             float hpAfterFirst = z1.getHealth();
-            HighVoltage.tick(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER,
-                    TickEvent.Phase.END, test.getLevel(), () -> false));
+            voltageTick(test);
             test.assertTrue(z1.getHealth() == hpAfterFirst,
                     "Built-in per-target cooldown should block immediate repeat shock");
 
@@ -1217,8 +1322,7 @@ public class CombatTests {
                 chain.add(b);
             }
             float hp2 = z2.getHealth();
-            HighVoltage.tick(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER,
-                    TickEvent.Phase.END, test.getLevel(), () -> false));
+            voltageTick(test);
             float cappedDmg = hp2 - z2.getHealth();
             test.assertTrue(Math.abs(cappedDmg - 7.5F) < 0.05F,
                     "Capped 4-bullet chain shock expected 7.5 damage (cap=3), got " + cappedDmg);
@@ -1313,13 +1417,25 @@ public class CombatTests {
         for (boolean soul : new boolean[]{false, true}) {
             var player = shooter(test, gun, SPURS.get());
             var stack = player.getMainHandItem();
-            var tag = stack.getOrCreateTag();
-            tag.putFloat("IgnitiumSpinTicks", 60);
-            if (soul) tag.putInt("IgnitiumBlueFireTicks", 200);
+            // The public gun has fixed cadence. Newer versions spin up during actual use.
             player.setXRot(90);
             player.setDeltaMovement(Vec3.ZERO);
-            double delay = gun.getFireDelayFractional(stack, player);
-            test.assertTrue(delay >= 1 && delay <= 2, "Expected a fully spun-up Gatling");
+            var warmup = shooter(test, gun);
+            var warmStack = warmup.getMainHandItem();
+            if (soul) warmStack.getOrCreateTag().putInt("IgnitiumBlueFireTicks", 200);
+            test.assertTrue(gun.use(test.getLevel(), warmup, InteractionHand.MAIN_HAND).getResult().consumesAction(),
+                    "Ignitium did not start");
+            for (int i = 0; i < 60; i++) {
+                warmup.tickCount++;
+                gun.onUseTick(test.getLevel(), warmup, warmStack, gun.getUseDuration(warmStack) - i);
+            }
+            double delay = gun.getFireDelayFractional(warmStack, warmup);
+            test.assertTrue(warmup.getOffhandItem().getCount() < 48 && delay >= 1 && delay < 10,
+                    "Expected rapid sustained fire, got delay " + delay);
+            stack.setTag(warmStack.getTag() == null ? null : warmStack.getTag().copy());
+            warmup.stopUsingItem();
+            test.assertTrue(Math.abs(gun.getFireDelayFractional(stack, player) - delay) < .001,
+                    "Spurs changed Ignitium cadence");
             double next = 0;
             int shots = 0;
             for (int tick = 0; tick < 100; tick++) {
@@ -1333,7 +1449,7 @@ public class CombatTests {
                         "Repeated Ignitium recoil boosted the player in midair");
                 shots++;
             }
-            test.assertTrue(shots >= 50, "Insufficient consecutive shots");
+            test.assertTrue(shots >= Math.floor(100 / delay), "Insufficient consecutive shots");
         }
         test.succeed();
     }
@@ -1426,7 +1542,9 @@ public class CombatTests {
         for (int x = 3; x <= 7; x++) for (int y = 2; y <= 5; y++) {
             test.setBlock(new BlockPos(x, y, 6), Blocks.STONE);
         }
-        checkConversion(test, "tidal_flow", "gwrexpansions:golden_bullet", "tidal_bullet");
+        String tidal = ForgeRegistries.ITEMS.containsKey(ResourceLocation.tryParse("gwrexpansions:tidal_flow"))
+                ? "tidal_flow" : "tidal_pistol";
+        checkConversion(test, tidal, "gwrexpansions:golden_bullet", "tidal_bullet");
         checkConversion(test, "cursium_sniper", "gwrexpansions:golden_bullet", "cursium_bullet");
         checkConversion(test, "netherite_monster_shotgun", "gwrexpansions:golden_bullet", "lavapower_bullet");
         checkConversion(test, "ceraunus_burst", "gunswithoutroses:iron_bullet", "ceraunus_water_bullet");
